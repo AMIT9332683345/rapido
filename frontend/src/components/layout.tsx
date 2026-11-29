@@ -147,21 +147,9 @@ export function MapTopBar({
   return (
     <div className="safe-top pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-3 pb-2 pt-2">
       <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-line/70 bg-cream/95 py-1.5 pl-1.5 pr-3.5 shadow-lift backdrop-blur">
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-ink">
-          <svg width="20" height="20" viewBox="0 0 64 64" aria-hidden="true">
-            <circle cx="46" cy="18" r="8" fill="#ffb020" />
-            <g fill="none" stroke="#f7f3e8" strokeWidth="3" strokeLinecap="round">
-              <circle cx="18" cy="44" r="6.6" />
-              <circle cx="46" cy="44" r="6.6" />
-              <path d="M18 44l12-12h11l5 12" />
-              <path d="M30 32l-5 12" />
-              <path d="M41 32l1-5" />
-              <path d="M38 27h7" />
-            </g>
-          </svg>
-        </span>
+        <img src="/brand/suzzee-icon.png" alt="" className="h-8 w-8 rounded-full object-cover" />
         <span className="font-display text-[15px] font-semibold leading-none">
-          {APP_NAME}<span className="text-mango">.</span>
+          {APP_NAME}
         </span>
         <span className="hidden text-[10px] font-semibold uppercase tracking-[0.12em] text-muted min-[390px]:inline">
           {role === 'rider' ? 'Rider' : role === 'admin' ? 'Admin' : 'Gosaba'}

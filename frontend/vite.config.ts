@@ -19,14 +19,6 @@ function branding(appName: string): Plugin {
   const description = `${appName} is a local bike taxi for Chhoto Mollakhali, Gosaba. Book a verified rider in seconds and track the ride live.`;
   const assets = [
     {
-      name: 'favicon.svg',
-      type: 'image/svg+xml',
-      source: readFileSync(resolve(root, 'public/favicon.svg'), 'utf8').replace(
-        '__APP_NAME__',
-        () => escapeHtml(appName),
-      ),
-    },
-    {
       name: 'push-sw.js',
       type: 'application/javascript',
       source: readFileSync(resolve(root, 'public/push-sw.js'), 'utf8').replace(
@@ -72,7 +64,7 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: 'auto',
-        includeAssets: ['favicon.svg', 'push-sw.js', 'icons/apple-touch-icon.png'],
+        includeAssets: ['brand/suzzee-icon.png', 'push-sw.js', 'icons/apple-touch-icon.png'],
         manifest: {
           id: '/',
           name: `${appName} — Bike taxi for Gosaba`,
@@ -84,7 +76,7 @@ export default defineConfig(({ mode }) => {
           display: 'standalone',
           orientation: 'portrait',
           background_color: '#f7f3e8',
-          theme_color: '#08211f',
+          theme_color: '#172554',
           categories: ['travel', 'navigation'],
           icons: [
             { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },

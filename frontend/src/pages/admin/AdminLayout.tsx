@@ -85,7 +85,7 @@ export default function AdminLayout() {
             </span>
             <span>
               <span className="block font-display text-[19px] font-semibold leading-none text-cream">
-                {APP_NAME}<span className="text-mango">.</span>
+                {APP_NAME}
               </span>
               <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.16em] text-cream/40">
                 Operations

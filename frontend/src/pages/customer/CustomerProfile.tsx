@@ -180,7 +180,7 @@ export default function CustomerProfile() {
                   className="h-16 w-16 rounded-full object-cover"
                 />
               ) : (
-                <Avatar name={user?.name ?? 'Flash'} size={64} />
+                <Avatar name={user?.name ?? APP_NAME} size={64} />
               )}
               <button
                 type="button"
@@ -378,7 +378,7 @@ export default function CustomerProfile() {
         </button>
 
         <p className="pb-2 text-center text-[10.5px] leading-relaxed text-muted">
-          <Link to="/about" className="hover:text-ink">About Flash</Link> ·{' '}
+          <Link to="/about" className="hover:text-ink">About {APP_NAME}</Link> ·{' '}
           {new Date().getFullYear()} · Map data © OpenStreetMap contributors
         </p>
       </div>

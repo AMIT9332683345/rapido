@@ -57,7 +57,7 @@ export function AuthLayout({
           <Link to="/" className="inline-flex items-center gap-2">
             <BrandMark size={40} />
             <span className="font-display text-[26px] font-semibold">
-              {APP_NAME}<span className="text-mango">.</span>
+              {APP_NAME}
             </span>
           </Link>
         </div>

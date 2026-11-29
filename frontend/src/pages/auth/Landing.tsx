@@ -136,7 +136,6 @@ export default function Landing() {
             <BrandMark size={36} />
             <span className="font-display text-[21px] font-semibold tracking-tight">
               {APP_NAME}
-              <span className="text-mango">.</span>
             </span>
           </Link>
           <nav className="flex items-center gap-1.5">
@@ -362,7 +361,6 @@ export default function Landing() {
             <BrandMark size={28} />
             <span className="font-display text-[15px] font-semibold">
               {APP_NAME}
-              <span className="text-mango">.</span>
             </span>
             <span className="text-[11px] text-muted">Bike taxi for the islands</span>
           </div>

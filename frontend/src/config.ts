@@ -15,7 +15,7 @@ function absoluteOrigin(base: string) {
 }
 
 export const APP_NAME = import.meta.env.VITE_APP_NAME?.trim() || brand.name;
-export const APP_TAGLINE = import.meta.env.VITE_APP_TAGLINE || 'Bike taxi for the islands';
+export const APP_TAGLINE = import.meta.env.VITE_APP_TAGLINE || 'Simple rides, clear fares, live tracking';
 export const API_BASE = rawApi;
 export const API_ORIGIN = absoluteOrigin(rawApi);
 export const SOCKET_URL = absoluteOrigin(rawSocket);
@@ -35,10 +35,10 @@ export const DEFAULT_CENTER = {
 export const SERVICE_LOCATION = 'Chhoto Mollakhali, Gosaba';
 
 export const BRAND = {
-  ink: '#08211f',
-  mango: '#ffb020',
+  ink: '#172554',
+  mango: '#ff7a66',
   teal: '#1f7f71',
-  cream: '#f7f3e8',
+  cream: '#fffdf9',
 };
 
 export const FIREBASE_CONFIG = {

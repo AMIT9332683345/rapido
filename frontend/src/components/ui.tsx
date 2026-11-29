@@ -27,27 +27,7 @@ export function cn(...classes: (string | false | null | undefined)[]): string {
 
 export function BrandMark({ size = 36, rounded = 12 }: { size?: number; rounded?: number }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      role="img"
-      aria-label={APP_NAME}
-      style={{ borderRadius: rounded, display: 'block' }}
-    >
-      <rect width="64" height="64" rx="14" fill="#08211f" />
-      <circle cx="46" cy="18" r="8" fill="#ffb020" />
-      <g fill="none" stroke="#f7f3e8" strokeWidth="2.6" strokeLinecap="round">
-        <circle cx="18" cy="44" r="6.6" />
-        <circle cx="46" cy="44" r="6.6" />
-        <path d="M18 44l12-12h11l5 12" />
-        <path d="M30 32l-5 12" />
-        <path d="M41 32l1-5" />
-        <path d="M38 27h7" />
-        <path d="M27 31h6" strokeWidth="3.4" />
-      </g>
-      <circle cx="18" cy="44" r="1.6" fill="#ffb020" />
-    </svg>
+    <img src="/brand/suzzee-icon.png" width={size} height={size} alt={`${APP_NAME} logo`} style={{ borderRadius: rounded, display: 'block' }} />
   );
 }
 
@@ -61,7 +41,7 @@ export function Wordmark({ tone = 'dark' }: { tone?: 'dark' | 'light' }) {
           tone === 'light' ? 'text-cream' : 'text-ink',
         )}
       >
-        {APP_NAME}<span className="text-mango">.</span>
+        {APP_NAME}
       </span>
     </span>
   );
