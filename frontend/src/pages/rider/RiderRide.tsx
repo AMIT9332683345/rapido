@@ -47,13 +47,14 @@ export default function RiderRide() {
 
   const [busy, setBusy] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [otp, setOtp] = useState('');
 
   const query = useQuery<{ booking: Booking }>(
     (signal) => api.get<{ booking: Booking }>(`/rider/bookings/${id}`, { signal }),
     [id],
   );
   const booking = query.data?.booking.id === id ? query.data.booking : null;
-  const active = Boolean(booking && ['ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED', 'IN_PROGRESS'].includes(booking.status));
+  const active = Boolean(booking && ['ACCEPTED', 'RIDER_ARRIVING', 'OTP_GENERATED', 'OTP_VERIFIED', 'IN_PROGRESS'].includes(booking.status));
   const gps = useRiderGps({ tracking: active, broadcast: active });
   const navigation = useNavigation(booking, gps.error ? null : gps.position);
 
@@ -95,6 +96,16 @@ export default function RiderRide() {
     } finally {
       setBusy(null);
     }
+  };
+  const verifyOtp = async () => {
+    setBusy('otp');
+    try {
+      const result = await api.post<{ booking: Booking }>(`/rider/bookings/${id}/verify-otp`, { otp });
+      query.setData({ booking: result.booking });
+      setOtp('');
+      toast.success('OTP verified. You can start the ride.');
+    } catch (error) { toast.error(errorMessage(error), 'OTP verification failed'); }
+    finally { setBusy(null); }
   };
 
   const markers = useMemo<MapMarker[]>(() => {
@@ -157,8 +168,10 @@ export default function RiderRide() {
           ? 'Head to the pickup'
           : booking.status === 'RIDER_ARRIVING'
             ? 'You are on the way'
-            : booking.status === 'RIDER_ARRIVED'
+            : booking.status === 'OTP_GENERATED'
               ? 'Customer is at the pickup'
+              : booking.status === 'OTP_VERIFIED'
+                ? 'Ready to start'
               : booking.status === 'IN_PROGRESS'
                 ? 'On the way to the drop'
                 : 'Ride request';
@@ -327,7 +340,15 @@ export default function RiderRide() {
                 </Button>
               ) : null}
 
-              {booking.status === 'RIDER_ARRIVED' ? (
+              {booking.status === 'OTP_GENERATED' ? (
+                <div className="space-y-2">
+                  <p className="text-[12px] text-muted">Ask the customer for their 4-digit ride-start OTP.</p>
+                  <input value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" maxLength={4} placeholder="Enter OTP" className="w-full rounded-xl border border-line bg-white px-3 py-3 text-center text-lg font-semibold tracking-[0.4em]" />
+                  <Button block size="lg" loading={busy === 'otp'} disabled={otp.length !== 4} onClick={() => void verifyOtp()}>Verify OTP</Button>
+                </div>
+              ) : null}
+
+              {booking.status === 'OTP_VERIFIED' ? (
                 <Button
                   block
                   size="lg"

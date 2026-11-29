@@ -32,6 +32,8 @@ cp frontend/.env.example frontend/.env
 | `BOOKING_OFFER_SECONDS` | no | `60` | Time a rider has to accept an offer |
 | `BOOKING_SEARCH_MINUTES` | no | `4` | Total dispatch window before expiry |
 | `RIDE_REQUEST_MAX_ROUNDS` | no | `6` | Re-offer rounds |
+| `RIDE_OTP_TTL_MINUTES` | no | `10` | Ride-start OTP expiration window |
+| `RIDE_OTP_MAX_ATTEMPTS` | no | `5` | Incorrect OTP attempts allowed per ride |
 | `OSM_USER_AGENT` | no | `FlashRide/1.0` | Nominatim requires a descriptive UA |
 | `SUPPORT_PHONE` | no | — | Shown in the apps |
 | `SUPPORT_EMAIL` | no | — | Shown in the apps when set; hidden when empty |

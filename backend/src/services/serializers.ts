@@ -154,6 +154,11 @@ export async function serializeBooking(booking: any, role: Role) {
       paidAt: booking.payment?.paidAt ?? null,
     },
     timestamps: booking.statusTimestamps ?? {},
+    otp: {
+      expiresAt: booking.rideStartOtp?.expiresAt ?? null,
+      verifiedAt: booking.rideStartOtp?.verifiedAt ?? null,
+      generatedAt: booking.rideStartOtp?.generatedAt ?? null,
+    },
     cancellation: booking.cancellation ?? null,
     waitingMinutes: booking.waitingMinutes ?? 0,
     searchDeadlineAt: booking.searchDeadlineAt ?? null,

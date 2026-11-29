@@ -106,7 +106,7 @@ export async function currentOfferForRider(riderId: string) {
 }
 
 const DESTINATION_EDIT_STATUSES: RideStatus[] = [
-  'SEARCHING', 'REQUESTED', 'ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED',
+  'SEARCHING', 'REQUESTED', 'ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED', 'OTP_GENERATED', 'OTP_VERIFIED',
 ];
 const DESTINATION_QUOTE_AUDIENCE = 'booking-destination-quote';
 const DESTINATION_QUOTE_TTL_MS = 120_000;
@@ -795,12 +795,29 @@ export async function markRiderArrived(bookingId: string, riderId: string) {
     bookingId,
     riderId,
     ['ACCEPTED', 'RIDER_ARRIVING'],
-    'RIDER_ARRIVED',
+    'OTP_GENERATED',
     'arrivedAt',
     'Rider reached the pickup point',
   );
   const booking = await BookingModel.findById(bookingId);
   if (booking) {
+    // crypto source, not Math.random: OTPs must not be predictable.
+    const otp = String(1000 + (randomBytes(4).readUInt32BE(0) % 9000));
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + env.RIDE_OTP_TTL_MINUTES * 60_000);
+    booking.rideStartOtp = {
+      hash: createHash('sha256').update(`${bookingId}:${otp}`).digest('hex'),
+      generatedAt: now,
+      expiresAt,
+      attempts: 0,
+      verifiedAt: null,
+    } as any;
+    await booking.save();
+    getIo()?.to(rooms.customer(String(booking.customer))).emit('booking:otp', {
+      bookingId,
+      code: otp,
+      expiresAt,
+    });
     await notifyRecipient({
       recipientRole: 'customer',
       recipientId: String(booking.customer),
@@ -822,9 +839,36 @@ export async function markRiderArrived(bookingId: string, riderId: string) {
   return getBookingForActor(bookingId, 'rider', riderId);
 }
 
+export async function verifyRideStartOtp(bookingId: string, riderId: string, otp: string) {
+  const booking = await BookingModel.findOne({ _id: bookingId, rider: riderId, status: 'OTP_GENERATED' }).select('+rideStartOtp.hash');
+  if (!booking) throw HttpError.conflict('OTP can only be verified for your arrived ride', 'INVALID_RIDE_STATE');
+  const record = booking.rideStartOtp as any;
+  if (!record?.hash || !record.expiresAt || record.expiresAt < new Date()) {
+    throw HttpError.conflict('The ride-start OTP has expired. Ask the customer to request a new one.', 'OTP_EXPIRED');
+  }
+  if (record.attempts >= env.RIDE_OTP_MAX_ATTEMPTS) {
+    throw HttpError.conflict('Too many incorrect OTP attempts. Ask support to help.', 'OTP_LOCKED');
+  }
+  const hash = createHash('sha256').update(`${bookingId}:${otp}`).digest('hex');
+  if (hash !== record.hash) {
+    await BookingModel.updateOne({ _id: bookingId }, { $inc: { 'rideStartOtp.attempts': 1 } });
+    throw HttpError.badRequest('Incorrect ride-start OTP');
+  }
+  const now = new Date();
+  const verified = await BookingModel.findOneAndUpdate(
+    { _id: bookingId, rider: riderId, status: 'OTP_GENERATED', 'rideStartOtp.hash': hash, 'rideStartOtp.verifiedAt': null },
+    { $set: { status: 'OTP_VERIFIED', 'rideStartOtp.verifiedAt': now } },
+    { new: true },
+  );
+  if (!verified) throw HttpError.conflict('OTP was already used or the ride changed', 'OTP_ALREADY_USED');
+  await logRideActivity({ bookingId, status: 'OTP_VERIFIED', actorRole: 'rider', actorId: riderId, note: 'Ride-start OTP verified' });
+  await pushBookingState(bookingId);
+  return getBookingForActor(bookingId, 'rider', riderId);
+}
+
 export async function startBooking(bookingId: string, riderId: string) {
   const booking = await BookingModel.findOneAndUpdate(
-    { _id: bookingId, rider: riderId, status: 'RIDER_ARRIVED' },
+    { _id: bookingId, rider: riderId, status: 'OTP_VERIFIED', 'rideStartOtp.verifiedAt': { $ne: null } },
     { $set: { status: 'IN_PROGRESS', 'statusTimestamps.startedAt': new Date() } },
     { new: true },
   );
@@ -999,7 +1043,7 @@ function assertCancellationAllowed(booking: BookingDocument, actor: CancelActor)
 
 function cancellationFee(booking: BookingDocument, actor: CancelActor, config: FareConfiguration) {
   const riderAssigned = Boolean(booking.rider);
-  const riderOnWay = ['ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED'].includes(booking.status);
+  const riderOnWay = ['ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED', 'OTP_GENERATED', 'OTP_VERIFIED'].includes(booking.status);
   return actor.role === 'customer' && riderAssigned && riderOnWay ? config.cancellationFee : 0;
 }
 
@@ -1131,7 +1175,7 @@ export async function releaseBooking(bookingId: string, riderId: string, reason?
     {
       _id: bookingId,
       rider: riderId,
-      status: { $in: ['ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED'] },
+      status: { $in: ['ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED', 'OTP_GENERATED', 'OTP_VERIFIED'] },
     },
     [{
       $set: {
@@ -1314,7 +1358,7 @@ export async function handleRiderLocation(riderId: string, input: LocationInput)
     const booking = await BookingModel.findOne({
       _id: rider.currentBooking,
       rider: riderId,
-      status: { $in: ['ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED', 'IN_PROGRESS'] },
+      status: { $in: ['ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED', 'OTP_GENERATED', 'OTP_VERIFIED', 'IN_PROGRESS'] },
     }).select('customer status');
     if (booking) {
       bookingId = String(booking._id);

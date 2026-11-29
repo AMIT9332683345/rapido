@@ -20,6 +20,7 @@ import {
   getBookingForActor,
   handleRiderLocation,
   markRiderArrived,
+  verifyRideStartOtp,
   markRiderArriving,
   rejectBooking,
   releaseBooking,
@@ -316,7 +317,7 @@ router.post(
       if (String(booking.rider ?? '') !== req.auth!.id) {
         throw HttpError.forbidden('This booking is assigned to another rider');
       }
-      if (!['ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED', 'IN_PROGRESS'].includes(booking.status)) {
+      if (!['ACCEPTED', 'RIDER_ARRIVING', 'OTP_GENERATED', 'OTP_VERIFIED', 'IN_PROGRESS'].includes(booking.status)) {
         throw HttpError.conflict('Navigation is available only for an assigned active ride', 'INVALID_RIDE_STATE');
       }
       const place = booking.status === 'IN_PROGRESS' ? booking.destination : booking.pickup;
@@ -348,6 +349,16 @@ router.post(
   requireApprovedRider,
   asyncHandler(async (req, res) => {
     const booking = await markRiderArrived(req.params.id, req.auth!.id);
+    res.json({ booking });
+  }),
+);
+
+router.post(
+  '/bookings/:id/verify-otp',
+  requireApprovedRider,
+  asyncHandler(async (req, res) => {
+    const body = z.object({ otp: z.string().regex(/^\d{4}$/, 'Enter the 4-digit OTP') }).parse(req.body);
+    const booking = await verifyRideStartOtp(req.params.id, req.auth!.id, body.otp);
     res.json({ booking });
   }),
 );

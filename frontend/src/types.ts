@@ -6,6 +6,8 @@ export type RideStatus =
   | 'ACCEPTED'
   | 'RIDER_ARRIVING'
   | 'RIDER_ARRIVED'
+  | 'OTP_GENERATED'
+  | 'OTP_VERIFIED'
   | 'IN_PROGRESS'
   | 'COMPLETED'
   | 'CANCELLED'
@@ -155,6 +157,7 @@ export interface Booking {
       string | null
     >
   >;
+  otp?: { code?: string; expiresAt: string | null; verifiedAt: string | null; generatedAt: string | null };
   cancellation: {
     byRole: Role;
     reason?: string | null;

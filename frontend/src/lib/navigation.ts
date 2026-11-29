@@ -40,7 +40,7 @@ export interface NavigationBooking {
 }
 
 export function navigationTarget(booking: NavigationBooking | null) {
-  if (!booking || !['ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED', 'IN_PROGRESS'].includes(booking.status)) return null;
+  if (!booking || !['ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED', 'OTP_GENERATED', 'OTP_VERIFIED', 'IN_PROGRESS'].includes(booking.status)) return null;
   const goal = booking.status === 'IN_PROGRESS' ? booking.destination : booking.pickup;
   return {
     key: `${booking.id}:${booking.status}:${booking.pickup.lat},${booking.pickup.lng}:${booking.destination.lat},${booking.destination.lng}`,

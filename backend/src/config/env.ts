@@ -40,6 +40,8 @@ const schema = z.object({
   BOOKING_OFFER_SECONDS: z.coerce.number().int().positive().default(60),
   BOOKING_SEARCH_MINUTES: z.coerce.number().positive().default(4),
   RIDE_REQUEST_MAX_ROUNDS: z.coerce.number().int().positive().default(6),
+  RIDE_OTP_TTL_MINUTES: z.coerce.number().int().min(1).max(30).default(10),
+  RIDE_OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
 
   OSM_USER_AGENT: z.string().default('FlashRide/1.0'),
 

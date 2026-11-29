@@ -74,6 +74,9 @@ export default function CustomerRide() {
   const { joinBooking, leaveBooking } = useSocket();
 
   const [live, setLive] = useState<{ lat: number; lng: number } | null>(null);
+  const [rideOtp, setRideOtp] = useState<string | null>(null);
+  const [remaining, setRemaining] = useState<{ distanceMeters: number; durationSeconds: number } | null>(null);
+  const lastRouteAt = useRef(0);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
@@ -105,6 +108,18 @@ export default function CustomerRide() {
   useSocketEvent<RiderLocation>('rider:location', (payload) => {
     if (payload?.bookingId === id) setLive({ lat: payload.lat, lng: payload.lng });
   });
+  useSocketEvent<{ bookingId: string; code: string }>('booking:otp', (payload) => {
+    if (payload.bookingId === id) setRideOtp(payload.code);
+  });
+
+  useEffect(() => {
+    if (booking?.status !== 'IN_PROGRESS' || !live || Date.now() - lastRouteAt.current < 15_000) return;
+    lastRouteAt.current = Date.now();
+    const controller = new AbortController();
+    api.post<{ route: { distanceMeters: number; durationSeconds: number } }>(`/customer/bookings/${id}/remaining-route`, live, { signal: controller.signal })
+      .then(({ route }) => setRemaining(route)).catch(() => undefined);
+    return () => controller.abort();
+  }, [booking?.status, id, live?.lat, live?.lng]);
 
   useEffect(() => {
     if (!booking || !['SEARCHING', 'REQUESTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED'].includes(booking.status)) {
@@ -269,7 +284,7 @@ export default function CustomerRide() {
   const finished = booking.status === 'COMPLETED';
   const cancelled = booking.status === 'CANCELLED' || booking.status === 'EXPIRED';
   const awaitingRider = booking.status === 'SEARCHING' || booking.status === 'REQUESTED';
-  const atPickup = booking.status === 'RIDER_ARRIVED';
+  const atPickup = booking.status === 'RIDER_ARRIVED' || booking.status === 'OTP_GENERATED';
   const inProgress = booking.status === 'IN_PROGRESS';
   const riderOnWay =
     booking.status === 'ACCEPTED' || booking.status === 'RIDER_ARRIVING' || atPickup;
@@ -407,7 +422,7 @@ export default function CustomerRide() {
                   Trip distance
                 </p>
                 <p className="mt-0.5 font-display text-[16px] font-semibold text-ink">
-                  {km(booking.route.distanceMeters)}
+                  {km(inProgress && remaining ? remaining.distanceMeters : booking.route.distanceMeters)}
                 </p>
               </div>
               <div className="rounded-2xl bg-white px-3 py-2.5">
@@ -416,7 +431,7 @@ export default function CustomerRide() {
                 </p>
                 <p className="mt-0.5 font-display text-[16px] font-semibold text-ink">
                   {inProgress
-                    ? minutes(booking.route.durationSeconds)
+                    ? minutes(remaining?.durationSeconds ?? booking.route.durationSeconds)
                     : money(booking.fare.estimated, booking.fare.currency)}
                 </p>
               </div>
@@ -441,6 +456,14 @@ export default function CustomerRide() {
                 </p>
               </div>
               <Clock3 size={17} className="text-cream/50" />
+            </Card>
+          ) : null}
+
+          {atPickup ? (
+            <Card className="bg-ink text-cream">
+              <p className="text-[11px] uppercase tracking-[0.13em] text-cream/60">Ride-start OTP</p>
+              <p className="mt-1 text-[12px] text-cream/70">Share this only with your rider once you are ready to begin.</p>
+              <p className="mt-3 font-mono text-3xl font-bold tracking-[0.35em]">{rideOtp ?? 'Check your live notification'}</p>
             </Card>
           ) : null}
 

@@ -99,6 +99,13 @@ const bookingSchema = new Schema(
     offerExpiresAt: { type: Date, default: null },
     searchDeadlineAt: { type: Date, default: null },
     statusTimestamps: { type: statusTimestampsSchema, default: () => ({}) },
+    rideStartOtp: {
+      hash: { type: String, default: null, select: false },
+      expiresAt: { type: Date, default: null },
+      attempts: { type: Number, default: 0 },
+      verifiedAt: { type: Date, default: null },
+      generatedAt: { type: Date, default: null },
+    },
 
     finalDistanceMeters: { type: Number, default: null },
     waitingMinutes: { type: Number, default: 0 },

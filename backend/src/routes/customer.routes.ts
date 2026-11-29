@@ -20,6 +20,7 @@ import {
   pushBookingState,
 } from '../services/bookingService.js';
 import { populateBooking, serializeBooking } from '../services/serializers.js';
+import { getRoadRoute } from '../services/routingService.js';
 
 const router = Router();
 router.use(authenticate, requireRole('customer'));
@@ -187,6 +188,20 @@ router.get(
   asyncHandler(async (req, res) => {
     const booking = await getBookingForActor(req.params.id, 'customer', req.auth!.id);
     res.json({ booking });
+  }),
+);
+
+// Passenger ETA uses the rider's actual device position. The client throttles this
+// endpoint to avoid turning every GPS sample into a routing-provider request.
+router.post(
+  '/bookings/:id/remaining-route',
+  asyncHandler(async (req, res) => {
+    const body = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).parse(req.body);
+    const booking = await BookingModel.findOne({ _id: req.params.id, customer: req.auth!.id, status: 'IN_PROGRESS' }).select('destination');
+    if (!booking) throw HttpError.conflict('Live route is available only during an active ride', 'INVALID_RIDE_STATE');
+    const [lng, lat] = booking.destination.location.coordinates;
+    const route = await getRoadRoute({ lat: body.lat, lng: body.lng }, { lat, lng });
+    res.json({ route });
   }),
 );
 

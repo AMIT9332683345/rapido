@@ -100,6 +100,8 @@ export function statusLabel(status: RideStatus | string): string {
     ACCEPTED: 'Rider assigned',
     RIDER_ARRIVING: 'Rider on the way',
     RIDER_ARRIVED: 'Rider at pickup',
+    OTP_GENERATED: 'OTP ready',
+    OTP_VERIFIED: 'OTP verified',
     IN_PROGRESS: 'Ride in progress',
     COMPLETED: 'Completed',
     CANCELLED: 'Cancelled',
@@ -110,7 +112,7 @@ export function statusLabel(status: RideStatus | string): string {
 
 export function statusTone(status: RideStatus | string): 'mango' | 'teal' | 'success' | 'danger' | 'muted' {
   if (status === 'SEARCHING' || status === 'REQUESTED') return 'mango';
-  if (status === 'ACCEPTED' || status === 'RIDER_ARRIVING' || status === 'RIDER_ARRIVED') return 'teal';
+  if (status === 'ACCEPTED' || status === 'RIDER_ARRIVING' || status === 'RIDER_ARRIVED' || status === 'OTP_GENERATED' || status === 'OTP_VERIFIED') return 'teal';
   if (status === 'IN_PROGRESS') return 'teal';
   if (status === 'COMPLETED') return 'success';
   if (status === 'CANCELLED' || status === 'EXPIRED') return 'danger';
@@ -118,7 +120,7 @@ export function statusTone(status: RideStatus | string): 'mango' | 'teal' | 'suc
 }
 
 export function isActiveStatus(status: RideStatus | string): boolean {
-  return ['SEARCHING', 'REQUESTED', 'ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED', 'IN_PROGRESS'].includes(
+  return ['SEARCHING', 'REQUESTED', 'ACCEPTED', 'RIDER_ARRIVING', 'RIDER_ARRIVED', 'OTP_GENERATED', 'OTP_VERIFIED', 'IN_PROGRESS'].includes(
     status,
   );
 }
