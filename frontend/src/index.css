@@ -175,6 +175,13 @@
   z-index: 15;
   transform: translate(-50%, -100%);
   pointer-events: none;
+  filter: drop-shadow(0 7px 5px rgb(8 33 31 / 0.28));
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.map-selection-pin--moving {
+  transform: translate(-50%, calc(-100% - 8px)) scale(1.04);
+  filter: drop-shadow(0 13px 7px rgb(8 33 31 / 0.24));
 }
 
 .flash-pin--rider {

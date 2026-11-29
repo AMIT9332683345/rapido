@@ -115,14 +115,14 @@ export default function PlaceSearch({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title={title} description="Search the area or pick a pin on the map.">
+    <Sheet open={open} onClose={onClose} title={title} description="Search any address, landmark, shop, road or area." className="h-[100dvh] max-h-none rounded-none sm:max-w-none sm:rounded-none">
       <div className="space-y-3">
         <Field>
           <Input
             ref={inputRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search village, road, market…"
+            placeholder="Search places, addresses and landmarks…"
             icon={<Search size={18} />}
             trailing={
               query ? (

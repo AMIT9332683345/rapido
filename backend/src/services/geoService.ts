@@ -23,6 +23,13 @@ interface NominatimItem {
   address?: Record<string, string>;
 }
 
+interface GooglePlace {
+  displayName?: { text?: string };
+  formattedAddress?: string;
+  location?: { latitude?: number; longitude?: number };
+  types?: string[];
+}
+
 const cache = new Map<string, { expires: number; data: unknown }>();
 const CACHE_MS = 5 * 60 * 1000;
 
@@ -112,12 +119,50 @@ export async function searchPlaces(query: string): Promise<PlaceResult[]> {
   const area = await getActiveServiceArea();
   const center = area.center!.coordinates;
 
+  // Google Places is optional and stays server-side. OSM remains a reliable fallback.
+  if (env.GOOGLE_PLACES_API_KEY) {
+    try {
+      const response = await fetch('https://places.googleapis.com/v1/places:searchText', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': env.GOOGLE_PLACES_API_KEY,
+          'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location,places.types',
+        },
+        body: JSON.stringify({
+          textQuery: q,
+          languageCode: 'en',
+          maxResultCount: 10,
+          locationBias: {
+            circle: {
+              center: { latitude: center[1], longitude: center[0] },
+              radius: 30000,
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(9000),
+      });
+      if (response.ok) {
+        const payload = (await response.json()) as { places?: GooglePlace[] };
+        const results = (payload.places ?? []).map((place) => ({
+          label: place.displayName?.text || place.formattedAddress || 'Place',
+          address: place.formattedAddress || '',
+          lat: Number(place.location?.latitude), lng: Number(place.location?.longitude),
+          type: place.types?.[0] || 'place',
+          insideServiceArea: isInsideServiceArea({ boundary: area.boundary }, Number(place.location?.latitude), Number(place.location?.longitude)),
+        })).filter((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng));
+        if (results.length) { setCached(key, results); return results; }
+      }
+    } catch { /* Do not prevent booking if the optional provider is unavailable. */ }
+  }
+
   const data = (await nominatim('search', {
     format: 'jsonv2',
     limit: '10',
     q,
+    // Bias results to the service area without hiding registered places elsewhere.
     viewbox: `${center[0] - 0.35},${center[1] + 0.3},${center[0] + 0.35},${center[1] - 0.3}`,
-    bounded: '1',
+    countrycodes: 'in',
     addressdetails: '1',
   })) as NominatimItem[];
 

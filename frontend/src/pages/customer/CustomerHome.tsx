@@ -62,6 +62,7 @@ export default function CustomerHome() {
   const [booking, setBooking] = useState(false);
   const [locating, setLocating] = useState(true);
   const [locationUnavailable, setLocationUnavailable] = useState(false);
+  const [outsideServiceArea, setOutsideServiceArea] = useState(false);
   const [self, setSelf] = useState<{ lat: number; lng: number } | null>(null);
   const reverseToken = useRef({ pickup: 0, destination: 0 });
 
@@ -98,6 +99,7 @@ export default function CustomerHome() {
         const coords = await getPosition();
         if (!alive) return;
         setSelf(coords);
+        let isInsideServiceArea = true;
         let place: Place = {
           label: 'My current location',
           address: null,
@@ -115,11 +117,15 @@ export default function CustomerHome() {
               lat: coords.lat,
               lng: coords.lng,
             };
+            if (!reverse.place.insideServiceArea) {
+              isInsideServiceArea = false;
+              setOutsideServiceArea(true);
+            }
           }
         } catch {
           // Coordinates are still usable if reverse geocoding fails.
         }
-        if (alive) setPickup((current) => current ?? place);
+        if (alive && isInsideServiceArea) setPickup((current) => current ?? place);
       } catch {
         if (alive) setLocationUnavailable(true);
       } finally {
@@ -188,6 +194,12 @@ export default function CustomerHome() {
           `/geo/reverse?lat=${lat}&lng=${lng}`,
         );
         if (token !== reverseToken.current[target] || !reverse.place) return;
+        if (!reverse.place.insideServiceArea) {
+          if (target === 'pickup') setPickup(null);
+          else setDestination(null);
+          setOutsideServiceArea(true);
+          return;
+        }
         const next: Place = {
           label: reverse.place.label,
           address: reverse.place.address,
@@ -569,12 +581,34 @@ export default function CustomerHome() {
         allowCurrentLocation={searchTarget === 'pickup'}
         onSelect={(place) => {
           if (!searchTarget) return;
+          if ('insideServiceArea' in place && place.insideServiceArea === false) {
+            setOutsideServiceArea(true);
+            return;
+          }
           ++reverseToken.current[searchTarget];
           if (searchTarget === 'pickup') setPickup(place);
           else setDestination(place);
         }}
         onDropPin={searchTarget ? () => setPinTarget(searchTarget) : undefined}
       />
+
+      <Sheet
+        open={outsideServiceArea}
+        onClose={() => setOutsideServiceArea(false)}
+        variant="center"
+        className="max-w-sm"
+      >
+        <div className="py-5 text-center">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-mango-100 text-mango-600">
+            <TriangleAlert size={28} />
+          </span>
+          <h2 className="mt-4 font-display text-[22px] font-semibold text-ink">This area is not serviceable yet</h2>
+          <p className="mt-2 text-[13px] leading-relaxed text-muted">
+            Suzzee currently operates only inside the Chhoto Mollakhali service area. Choose a pickup and drop point inside the marked area to see a route and fare.
+          </p>
+          <Button className="mt-5" block onClick={() => setOutsideServiceArea(false)}>Choose another place</Button>
+        </div>
+      </Sheet>
 
       <Sheet
         open={confirmOpen}
