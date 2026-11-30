@@ -42,15 +42,29 @@ router.post('/:role/request-otp', authLimiter, asyncHandler(async (req, res) => 
   const role = z.enum(['customer', 'rider']).parse(req.params.role);
   const mobile = normalizeMobile(otpRequestSchema.parse(req.body).mobile);
   const Model = role === 'customer' ? UserModel : RiderModel;
-  const account = await Model.findOne({ mobile }).select('+loginOtpHash +loginOtpExpiresAt +loginOtpAttempts');
-  if (!account) throw HttpError.notFound('No account found for this number. Please create an account first.', 'ACCOUNT_NOT_FOUND');
+  const account = await Model.findOne({ mobile }).select('+loginOtpHash +loginOtpExpiresAt +loginOtpAttempts +loginOtpLastSentAt +loginOtpWindowStart +loginOtpSends');
+  if (!account) throw new HttpError(404, 'No account found for this number. Please create an account first.', 'ACCOUNT_NOT_FOUND');
   if (role === 'customer' && (account as any).isBlocked) throw HttpError.forbidden('This account is blocked. Please contact support.');
+  const now = new Date();
+  const lastSentAt = (account as any).loginOtpLastSentAt as Date | null;
+  const cooldownMs = env.LOGIN_OTP_RESEND_SECONDS * 1_000;
+  if (lastSentAt && now.getTime() - lastSentAt.getTime() < cooldownMs) {
+    const retryAfterSec = Math.ceil((cooldownMs - (now.getTime() - lastSentAt.getTime())) / 1_000);
+    throw new HttpError(429, `Wait ${retryAfterSec}s before requesting another OTP.`, 'OTP_COOLDOWN', { retryAfterSec });
+  }
+  const windowStart = (account as any).loginOtpWindowStart as Date | null;
+  const inWindow = Boolean(windowStart && now.getTime() - windowStart.getTime() < 3_600_000);
+  const sends = inWindow ? Number((account as any).loginOtpSends ?? 0) : 0;
+  if (sends >= env.LOGIN_OTP_MAX_SENDS_PER_HOUR) throw new HttpError(429, 'Too many OTP requests. Try again later.', 'OTP_RATE_LIMIT');
   const otp = String(Math.floor(100000 + Math.random() * 900000));
   (account as any).loginOtpHash = await bcrypt.hash(otp, 11);
-  (account as any).loginOtpExpiresAt = new Date(Date.now() + env.LOGIN_OTP_TTL_MINUTES * 60_000);
+  (account as any).loginOtpExpiresAt = new Date(now.getTime() + env.LOGIN_OTP_TTL_MINUTES * 60_000);
   (account as any).loginOtpAttempts = 0;
+  (account as any).loginOtpLastSentAt = now;
+  (account as any).loginOtpWindowStart = inWindow ? windowStart : now;
+  (account as any).loginOtpSends = sends + 1;
   await account.save();
-  res.json({ ok: true, expiresInSeconds: env.LOGIN_OTP_TTL_MINUTES * 60, developmentOtp: isProd ? undefined : otp });
+  res.json({ ok: true, expiresInSeconds: env.LOGIN_OTP_TTL_MINUTES * 60, resendInSeconds: env.LOGIN_OTP_RESEND_SECONDS, developmentOtp: isProd ? undefined : otp });
 }));
 
 router.post('/:role/verify-otp', authLimiter, asyncHandler(async (req, res) => {
