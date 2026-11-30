@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Info, Phone } from 'lucide-react';
 import { AuthLayout } from './AuthLayout';
 import { RoleTabs } from './RoleTabs';
-import { Button, Field, Input, PasswordInput } from '../../components/ui';
+import { Button, Field, FullPageLoader, Input, PasswordInput } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { errorMessage } from '../../lib/api';
@@ -19,7 +19,7 @@ export default function Login() {
   const [params, setParams] = useSearchParams();
   const role = coerceRole(params.get('role'));
   const next = params.get('next');
-  const { session, login, requestOtp, verifyOtp } = useAuth();
+  const { session, isRestoringSession, login, requestOtp, verifyOtp } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
 
@@ -28,8 +28,17 @@ export default function Login() {
   const [otp, setOtp] = useState('');
   const [otpRequested, setOtpRequested] = useState(false);
   const [developmentOtp, setDevelopmentOtp] = useState<string | null>(null);
+  const [resendCountdown, setResendCountdown] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+    const timer = window.setTimeout(() => setResendCountdown((seconds) => seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCountdown]);
+
+  if (isRestoringSession) return <FullPageLoader label="Restoring your session…" />;
 
   if (session) {
     return <Navigate to={next && next.startsWith(homeForRole(session.role)) ? next : homeForRole(session.role)} replace />;
@@ -41,6 +50,10 @@ export default function Login() {
     updated.delete('next');
     setParams(updated, { replace: true });
     setError(null);
+    setOtpRequested(false);
+    setDevelopmentOtp(null);
+    setOtp('');
+    setResendCountdown(0);
   };
 
   const submit = async (event: FormEvent) => {
@@ -58,21 +71,48 @@ export default function Login() {
     try {
       if (role !== 'admin' && !otpRequested) {
         const result = await requestOtp(role, mobile);
+        if (result.registrationRequired) {
+          navigate(`/register?role=${role}`, {
+            state: {
+              mobile,
+              otpRequested: true,
+              developmentOtp: result.developmentOtp,
+              resendInSeconds: result.resendInSeconds,
+            },
+          });
+          return;
+        }
         setDevelopmentOtp(result.developmentOtp ?? null);
         setOtpRequested(true);
-        toast.success('OTP created. Paste it below to continue.');
+        setResendCountdown(result.resendInSeconds);
+        toast.success('OTP sent. Enter it below to continue.');
         return;
       }
       if (role !== 'admin' && otp.length !== 6) {
         setError('Enter the 6-digit OTP.');
         return;
       }
-      const result = role === 'admin' ? await login(role, mobile, password) : await verifyOtp(role, mobile, otp);
+      const result = role === 'admin' ? await login(mobile, password) : await verifyOtp(role, mobile, otp);
       toast.success(`Welcome back, ${result.user.name.split(' ')[0]}.`);
       navigate(
         next && next.startsWith(homeForRole(result.role)) ? next : homeForRole(result.role),
         { replace: true },
       );
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resendOtp = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const result = await requestOtp(role as 'customer' | 'rider', mobile);
+      setDevelopmentOtp(result.developmentOtp ?? null);
+      setResendCountdown(result.resendInSeconds);
+      toast.success('A new OTP has been sent.');
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -139,9 +179,25 @@ export default function Login() {
         ) : null}
 
         <Button type="submit" size="lg" block loading={busy} icon={<ArrowRight size={18} />}>
-          {role === 'admin' ? 'Sign in' : otpRequested ? 'Verify OTP' : 'Get OTP'}
+          {role === 'admin' ? 'Sign in' : otpRequested ? 'Verify OTP' : 'Send OTP'}
         </Button>
       </form>
+
+      {role !== 'admin' && otpRequested ? (
+        <div className="mt-4 flex items-center justify-between gap-3 text-[12px] text-muted">
+          <span>
+            {resendCountdown > 0 ? `Resend code in ${resendCountdown}s` : 'Didn’t receive a code?'}
+          </span>
+          <button
+            type="button"
+            onClick={() => void resendOtp()}
+            disabled={busy || resendCountdown > 0}
+            className="font-semibold text-ink underline decoration-mango decoration-2 underline-offset-4 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Resend OTP
+          </button>
+        </div>
+      ) : null}
 
       {role === 'admin' ? (
         <div className="mt-5 flex gap-2.5 rounded-2xl border border-line bg-white p-3.5 text-[12px] leading-relaxed text-muted">

@@ -54,7 +54,7 @@ function branding(appName: string): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, root, 'VITE_');
-  const appName = env.VITE_APP_NAME?.trim() || brand.name;
+  const appName = brand.name;
 
   return {
     plugins: [
@@ -64,10 +64,17 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: 'auto',
-        includeAssets: ['brand/suzzee-icon.png', 'push-sw.js', 'icons/apple-touch-icon.png'],
+        includeAssets: [
+          'brand/suzzee-icon.png',
+          'push-sw.js',
+          'favicon.ico',
+          'favicon-32.png',
+          'favicon-16.png',
+          'icons/apple-touch-icon.png',
+        ],
         manifest: {
           id: '/',
-          name: `${appName} — Bike taxi for Gosaba`,
+          name: appName,
           short_name: appName,
           description:
             'Book a verified bike taxi in Chhoto Mollakhali, Gosaba and track your rider live.',
@@ -106,7 +113,7 @@ export default defineConfig(({ mode }) => {
                 url.hostname.endsWith('openstreetmap.org'),
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'amit-map-tiles',
+                cacheName: 'suzzee-map-tiles',
                 expiration: { maxEntries: 800, maxAgeSeconds: 60 * 60 * 24 * 7 },
                 cacheableResponse: { statuses: [0, 200] },
               },

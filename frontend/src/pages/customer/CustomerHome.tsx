@@ -25,7 +25,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useSocketEvent } from '../../context/SocketContext';
 import { useToast } from '../../context/ToastContext';
 import { api, errorMessage } from '../../lib/api';
-import { DEFAULT_CENTER, SERVICE_LOCATION } from '../../config';
+import { APP_NAME, DEFAULT_CENTER, SERVICE_LOCATION } from '../../config';
 import { getPosition } from '../../lib/geolocation';
 import { km, minutes, money } from '../../lib/format';
 import { useQuery } from '../../lib/useQuery';
@@ -604,7 +604,7 @@ export default function CustomerHome() {
           </span>
           <h2 className="mt-4 font-display text-[22px] font-semibold text-ink">This area is not serviceable yet</h2>
           <p className="mt-2 text-[13px] leading-relaxed text-muted">
-            Suzzee currently operates only inside the Chhoto Mollakhali service area. Choose a pickup and drop point inside the marked area to see a route and fare.
+            {APP_NAME} currently operates only inside the Chhoto Mollakhali service area. Choose a pickup and drop point inside the marked area to see a route and fare.
           </p>
           <Button className="mt-5" block onClick={() => setOutsideServiceArea(false)}>Choose another place</Button>
         </div>

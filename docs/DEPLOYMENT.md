@@ -18,7 +18,7 @@ Never deploy with the public OSRM demo server or with `ROUTING_ALLOW_ESTIMATE=tr
 2. Allow the Render egress IPs (or `0.0.0.0/0` if you accept the risk; IP
    allow-listing is strongly preferred).
 3. Copy the connection string and append the database name, for example
-   `.../amit?retryWrites=true&w=majority`.
+   `.../suzzee?retryWrites=true&w=majority`.
 4. The app creates its indexes on first use. If the database was previously used
    by another application and has a conflicting unique index on
    `payments.providerOrderId`, run the one-off migration from `backend/`:
@@ -52,12 +52,11 @@ Environment:
 ```dotenv
 NODE_ENV=production
 PORT=10000                 # Render sets PORT; do not hard-code locally
-APP_NAME=Flash
 MONGODB_URI=<Atlas URI>
 JWT_SECRET=<48-byte random string>
 FRONTEND_URL=https://your-app.vercel.app
 FRONTEND_URLS=https://your-domain.example
-ADMIN_NAME=Flash Admin
+ADMIN_NAME=Admin
 ADMIN_MOBILE=<10-digit mobile>
 ADMIN_PASSWORD=<strong first-run password>
 OSRM_BASE_URL=https://osrm.internal.example
@@ -88,7 +87,6 @@ Notes:
 ```dotenv
 VITE_API_URL=https://amit-api.onrender.com/api
 VITE_SOCKET_URL=https://amit-api.onrender.com
-VITE_APP_NAME=Flash
 VITE_APP_TAGLINE=Bike rides across Gosaba
 VITE_MAP_STYLE_URL=https://tiles.openfreemap.org/styles/liberty
 # or, when self-hosting tiles:

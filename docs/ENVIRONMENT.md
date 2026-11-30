@@ -16,7 +16,6 @@ cp frontend/.env.example frontend/.env
 | --- | --- | --- | --- |
 | `NODE_ENV` | no | `development` | `development`, `test`, or `production` |
 | `PORT` | no | `5000` | Render supplies its own port |
-| `APP_NAME` | no | `Flash` | Shown in API metadata; editable brand |
 | `MONGODB_URI` | **yes** | — | Atlas connection string including the database name |
 | `JWT_SECRET` | **yes** | — | At least 32 characters. Generate with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
 | `JWT_EXPIRES_IN` | no | `7d` | Any `jsonwebtoken` duration |
@@ -34,7 +33,12 @@ cp frontend/.env.example frontend/.env
 | `RIDE_REQUEST_MAX_ROUNDS` | no | `6` | Re-offer rounds |
 | `RIDE_OTP_TTL_MINUTES` | no | `10` | Ride-start OTP expiration window |
 | `RIDE_OTP_MAX_ATTEMPTS` | no | `5` | Incorrect OTP attempts allowed per ride |
-| `OSM_USER_AGENT` | no | `FlashRide/1.0` | Nominatim requires a descriptive UA |
+| `LOGIN_OTP_TTL_MINUTES` | no | `5` | Login OTP expiration window |
+| `LOGIN_OTP_MAX_ATTEMPTS` | no | `5` | Incorrect login OTP attempts allowed |
+| `LOGIN_OTP_RESEND_SECONDS` | no | `30` | Minimum delay between login OTP requests |
+| `LOGIN_OTP_MAX_SENDS_PER_HOUR` | no | `5` | Login OTP request cap per number and role |
+| `DEV_OTP_ENABLED` | no | `false` | Set `true` only for local development; never returns OTP values in production |
+| `OSM_USER_AGENT` | no | `SUZZEE-Ride/1.0` | Nominatim requires a descriptive UA |
 | `SUPPORT_PHONE` | no | — | Shown in the apps |
 | `SUPPORT_EMAIL` | no | — | Shown in the apps when set; hidden when empty |
 | `UPLOAD_DIR` | no | `uploads` | Relative to the process cwd, or absolute (Render disk) |
@@ -82,7 +86,6 @@ Vite embeds these at **build time**. Rebuild after changing any value.
 | --- | --- | --- | --- |
 | `VITE_API_URL` | no | `http://localhost:5000/api` | Full API base including `/api` |
 | `VITE_SOCKET_URL` | no | `http://localhost:5000` | API origin for Socket.IO |
-| `VITE_APP_NAME` | no | `Flash` | Editable brand |
 | `VITE_APP_TAGLINE` | no | `Bike taxi for the islands` | Landing page tagline |
 | `VITE_MAP_STYLE_URL` | no | OpenFreeMap Liberty | No API key required |
 | `VITE_MAP_PMTILES_URL` | no | — | When set, overrides the style with a self-hosted PMTiles archive |

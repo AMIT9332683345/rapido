@@ -5,9 +5,10 @@ import type { Role } from '../types';
 import { FullPageLoader } from './ui';
 
 export function RequireRole({ role }: { role: Role }) {
-  const { session } = useAuth();
+  const { session, isRestoringSession } = useAuth();
   const location = useLocation();
 
+  if (isRestoringSession) return <FullPageLoader label="Restoring your session…" />;
   if (!session) {
     const target = `/login?role=${role}&next=${encodeURIComponent(
       `${location.pathname}${location.search}`,
@@ -24,6 +25,6 @@ export function RequireRole({ role }: { role: Role }) {
 
 export function SessionGate({ children }: { children: React.ReactNode }) {
   const { session } = useAuth();
-  if (!session) return <FullPageLoader label="Opening Suzzee…" />;
+  if (!session) return <FullPageLoader label="Opening SUZZEE…" />;
   return <>{children}</>;
 }

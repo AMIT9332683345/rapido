@@ -14,7 +14,7 @@ function absoluteOrigin(base: string) {
   }
 }
 
-export const APP_NAME = import.meta.env.VITE_APP_NAME?.trim() || brand.name;
+export const APP_NAME = brand.name;
 export const APP_TAGLINE = import.meta.env.VITE_APP_TAGLINE || 'Simple rides, clear fares, live tracking';
 export const API_BASE = rawApi;
 export const API_ORIGIN = absoluteOrigin(rawApi);

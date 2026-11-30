@@ -41,7 +41,7 @@ Covered checks:
 | Area | What is asserted |
 | --- | --- |
 | Public config | Active service area with boundary and centre |
-| Auth | Admin login; customer and rider registration issue tokens |
+| Auth | Admin password login; OTP login and OTP-verified customer/rider registration |
 | Rider approval | Admin sets `approved`; rider can go online with GPS |
 | Booking | Created in `SEARCHING` with a server-calculated fare |
 | Lifecycle | accept → arriving → arrived → start → complete |
@@ -95,8 +95,8 @@ sessions must hit the same API and database.
     pin, add a label such as a ghat or lane, save, then confirm the marker
     appears on the admin map. Edit it, hide it, and delete it.
 
-Reset a stuck browser session by clearing local storage key `amit.session.v1`,
-then reload.
+Reset a stuck browser session by clearing local storage keys
+`suzzee.session.v1` and the legacy `amit.session.v1`, then reload.
 
 ## Routing and boundary checks
 

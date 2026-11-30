@@ -1,9 +1,9 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Bike, Info, Lock, Phone, UserRound } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowRight, Bike, Info, Phone, UserRound } from 'lucide-react';
 import { AuthLayout } from './AuthLayout';
 import { RoleTabs } from './RoleTabs';
-import { Button, Field, Input, PasswordInput, Select } from '../../components/ui';
+import { Button, Field, FullPageLoader, Input, Select } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { errorMessage } from '../../lib/api';
@@ -16,14 +16,33 @@ type RegisterRole = 'customer' | 'rider';
 export default function Register() {
   const [params, setParams] = useSearchParams();
   const role: RegisterRole = params.get('role') === 'rider' ? 'rider' : 'customer';
-  const { session, registerCustomer, registerRider } = useAuth();
+  const { session, isRestoringSession, requestOtp, verifyOtp } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
   const toast = useToast();
 
   const [name, setName] = useState('');
-  const [mobile, setMobile] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
+  const [mobile, setMobile] = useState(() => {
+    const state = location.state as { mobile?: string } | null;
+    return state?.mobile ?? '';
+  });
+  const [otp, setOtp] = useState('');
+  const [otpRequested, setOtpRequested] = useState(() => {
+    const state = location.state as { otpRequested?: boolean } | null;
+    return Boolean(state?.otpRequested);
+  });
+  const [registrationRequired, setRegistrationRequired] = useState<boolean | null>(() => {
+    const state = location.state as { otpRequested?: boolean } | null;
+    return state?.otpRequested ? true : null;
+  });
+  const [developmentOtp, setDevelopmentOtp] = useState<string | null>(() => {
+    const state = location.state as { developmentOtp?: string } | null;
+    return state?.developmentOtp ?? null;
+  });
+  const [resendCountdown, setResendCountdown] = useState(() => {
+    const state = location.state as { resendInSeconds?: number } | null;
+    return state?.resendInSeconds ?? 0;
+  });
 
   const [vehicleType, setVehicleType] = useState<'bike' | 'scooter'>('bike');
   const [make, setMake] = useState('');
@@ -35,11 +54,18 @@ export default function Register() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+    const timer = window.setTimeout(() => setResendCountdown((seconds) => seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCountdown]);
+
   const vehicleYears = useMemo(() => {
     const current = new Date().getFullYear();
     return Array.from({ length: 26 }, (_, index) => current - index);
   }, []);
 
+  if (isRestoringSession) return <FullPageLoader label="Restoring your session…" />;
   if (session) {
     return <Navigate to={homeForRole(session.role)} replace />;
   }
@@ -50,13 +76,16 @@ export default function Register() {
     updated.set('role', value);
     setParams(updated, { replace: true });
     setError(null);
+    setOtpRequested(false);
+    setRegistrationRequired(null);
+    setDevelopmentOtp(null);
+    setOtp('');
+    setResendCountdown(0);
   };
 
   const validate = (): string | null => {
     if (name.trim().length < 2) return 'Enter your full name.';
     if (mobile.replace(/\D/g, '').length !== 10) return 'Enter a valid 10 digit Indian mobile number.';
-    if (password.length < 8) return 'Use a password with at least 8 characters.';
-    if (password !== confirm) return 'Those passwords do not match.';
     if (role === 'rider') {
       if (!make.trim()) return 'Enter your vehicle make, for example Honda.';
       if (!model.trim()) return 'Enter your vehicle model.';
@@ -77,31 +106,44 @@ export default function Register() {
     }
     setBusy(true);
     try {
-      if (role === 'rider') {
-        const result = await registerRider({
-          name: name.trim(),
-          mobile: mobile.replace(/\D/g, ''),
-          password,
-          vehicle: {
-            type: vehicleType,
-            make: make.trim(),
-            model: model.trim(),
-            registrationNumber: registrationNumber.trim().toUpperCase(),
-            color: color.trim() || null,
-            year: year ? Number(year) : null,
-          },
-        });
-        toast.success('Account created. Upload your documents for approval.', 'Welcome');
-        navigate(homeForRole(result.role), { replace: true });
-      } else {
-        const result = await registerCustomer({
-          name: name.trim(),
-          mobile: mobile.replace(/\D/g, ''),
-          password,
-        });
-        toast.success(`Welcome to ${APP_NAME}, ${result.user.name.split(' ')[0]}.`);
-        navigate(homeForRole(result.role), { replace: true });
+      if (!otpRequested) {
+        const result = await requestOtp(role, mobile.replace(/\D/g, ''));
+        setOtpRequested(true);
+        setRegistrationRequired(result.registrationRequired);
+        setDevelopmentOtp(result.developmentOtp ?? null);
+        setResendCountdown(result.resendInSeconds);
+        toast.success(
+          result.registrationRequired
+            ? 'OTP sent. Verify your number to create the account.'
+            : 'This number already has an account. Verify to sign in.',
+        );
+        return;
       }
+
+      const registration = registrationRequired
+        ? {
+            name: name.trim(),
+            ...(role === 'rider'
+              ? {
+                  vehicle: {
+                    type: vehicleType,
+                    make: make.trim(),
+                    model: model.trim(),
+                    registrationNumber: registrationNumber.trim().toUpperCase(),
+                    color: color.trim() || null,
+                    year: year ? Number(year) : null,
+                  },
+                }
+              : {}),
+          }
+        : undefined;
+      const result = await verifyOtp(role, mobile.replace(/\D/g, ''), otp, registration);
+      if (registrationRequired && role === 'rider') {
+        toast.success('Account created. Upload your documents for approval.', 'Welcome');
+      } else {
+        toast.success(`Welcome to ${APP_NAME}, ${result.user.name.split(' ')[0]}.`);
+      }
+      navigate(homeForRole(result.role), { replace: true });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -121,7 +163,7 @@ export default function Register() {
       <RoleTabs value={role} onChange={changeRole} allowed={['customer', 'rider']} />
 
       <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
-        <Field label="Full name" required>
+        {registrationRequired !== false ? <Field label="Full name" required>
           <Input
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -130,7 +172,7 @@ export default function Register() {
             icon={<UserRound size={17} />}
             disabled={busy}
           />
-        </Field>
+        </Field> : null}
 
         <Field label="Mobile number" hint="+91 · 10 digits" required>
           <Input
@@ -140,32 +182,11 @@ export default function Register() {
             inputMode="numeric"
             autoComplete="tel"
             icon={<Phone size={17} />}
-            disabled={busy}
+            disabled={busy || otpRequested}
           />
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Password" hint="At least 8 characters" required>
-            <PasswordInput
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Create a password"
-              autoComplete="new-password"
-              disabled={busy}
-            />
-          </Field>
-          <Field label="Confirm password" required>
-            <PasswordInput
-              value={confirm}
-              onChange={(event) => setConfirm(event.target.value)}
-              placeholder="Repeat password"
-              autoComplete="new-password"
-              disabled={busy}
-            />
-          </Field>
-        </div>
-
-        {role === 'rider' ? (
+        {role === 'rider' && registrationRequired !== false ? (
           <div className="space-y-4 rounded-3xl border border-line bg-white/70 p-4">
             <div className="flex items-center gap-2">
               <span className="grid h-8 w-8 place-items-center rounded-full bg-mango-100 text-[#8a5c00]">
@@ -249,6 +270,54 @@ export default function Register() {
           </div>
         ) : null}
 
+        {otpRequested ? (
+          <>
+            <Field label="One-time password" hint="Valid for 5 minutes" required>
+              <Input
+                value={otp}
+                onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="6-digit OTP"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                disabled={busy}
+              />
+            </Field>
+            {developmentOtp ? (
+              <div className="rounded-2xl border border-mango/40 bg-mango-100 px-3.5 py-3 text-[12.5px] text-ink">
+                <p className="font-semibold">Development OTP</p>
+                <p className="mt-1 font-mono text-lg font-bold tracking-[0.2em]">{developmentOtp}</p>
+                <p className="mt-1 text-[11px] text-muted">Visible only when development OTP mode is enabled.</p>
+              </div>
+            ) : null}
+            <div className="flex items-center justify-between gap-3 text-[12px] text-muted">
+              <span>
+                {resendCountdown > 0 ? `Resend code in ${resendCountdown}s` : 'Didn’t receive a code?'}
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  setError(null);
+                  setBusy(true);
+                  try {
+                    const result = await requestOtp(role, mobile.replace(/\D/g, ''));
+                    setDevelopmentOtp(result.developmentOtp ?? null);
+                    setResendCountdown(result.resendInSeconds);
+                    toast.success('A new OTP has been sent.');
+                  } catch (err) {
+                    setError(errorMessage(err));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                disabled={busy || resendCountdown > 0}
+                className="font-semibold text-ink underline decoration-mango decoration-2 underline-offset-4 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Resend OTP
+              </button>
+            </div>
+          </>
+        ) : null}
+
         {error ? (
           <p className="rounded-2xl bg-danger-100 px-3.5 py-2.5 text-[12.5px] font-medium leading-relaxed text-danger">
             {error}
@@ -256,16 +325,11 @@ export default function Register() {
         ) : null}
 
         <Button type="submit" size="lg" block loading={busy} icon={<ArrowRight size={18} />}>
-          {role === 'rider' ? 'Create rider account' : 'Create account'}
+          {otpRequested ? 'Verify OTP and continue' : 'Send OTP'}
         </Button>
-
-        <p className="flex items-center justify-center gap-1.5 text-[11.5px] text-muted">
-          <Lock size={12} />
-          Passwords are hashed with bcrypt. We never store them in plain text.
-        </p>
       </form>
 
-      <p className="mt-6 text-center text-[13px] text-muted">
+      {!otpRequested ? <p className="mt-6 text-center text-[13px] text-muted">
         Already registered?{' '}
         <Link
           to={`/login?role=${role}`}
@@ -273,7 +337,7 @@ export default function Register() {
         >
           Sign in
         </Link>
-      </p>
+      </p> : null}
 
       <div className="mt-6 flex items-center justify-center gap-4 text-[11.5px] text-muted">
         <Link to="/" className="hover:text-ink">

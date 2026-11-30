@@ -16,7 +16,7 @@ const optionalString = z
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(5000),
-  APP_NAME: z.string().default(brand.name),
+  APP_NAME: z.string().default(brand.name).transform(() => brand.name),
 
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
@@ -46,8 +46,9 @@ const schema = z.object({
   LOGIN_OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
   LOGIN_OTP_RESEND_SECONDS: z.coerce.number().int().min(15).max(300).default(30),
   LOGIN_OTP_MAX_SENDS_PER_HOUR: z.coerce.number().int().min(1).max(20).default(5),
+  DEV_OTP_ENABLED: boolFromString('false'),
 
-  OSM_USER_AGENT: z.string().default('SuzzeeRide/1.0'),
+  OSM_USER_AGENT: z.string().default('SUZZEE-Ride/1.0'),
   GOOGLE_PLACES_API_KEY: optionalString,
 
   SUPPORT_PHONE: optionalString,
@@ -76,6 +77,7 @@ export const env = parsed.data;
 
 export const isProd = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
+export const isDevOtpEnabled = env.NODE_ENV === 'development' && env.DEV_OTP_ENABLED;
 
 // Browsers send Origin as scheme://host[:port] with no path or trailing slash.
 function toOrigin(value: string): string {

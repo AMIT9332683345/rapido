@@ -18,11 +18,11 @@ interface LoginResponse {
   user: UserProfile;
 }
 
-interface RegisterRiderInput {
-  name: string;
-  mobile: string;
-  password: string;
-  vehicle: Vehicle;
+interface OtpRequestResult {
+  developmentOtp?: string;
+  expiresInSeconds: number;
+  resendInSeconds: number;
+  registrationRequired: boolean;
 }
 
 interface AuthValue {
@@ -30,11 +30,15 @@ interface AuthValue {
   user: UserProfile | null;
   role: Role | null;
   isAuthenticated: boolean;
-  login: (role: Role, mobile: string, password: string) => Promise<Session>;
-  requestOtp: (role: 'customer' | 'rider', mobile: string) => Promise<{ developmentOtp?: string; expiresInSeconds: number }>;
-  verifyOtp: (role: 'customer' | 'rider', mobile: string, otp: string) => Promise<Session>;
-  registerCustomer: (input: { name: string; mobile: string; password: string }) => Promise<Session>;
-  registerRider: (input: RegisterRiderInput) => Promise<Session>;
+  isRestoringSession: boolean;
+  login: (mobile: string, password: string) => Promise<Session>;
+  requestOtp: (role: 'customer' | 'rider', mobile: string) => Promise<OtpRequestResult>;
+  verifyOtp: (
+    role: 'customer' | 'rider',
+    mobile: string,
+    otp: string,
+    registration?: { name: string; vehicle?: Vehicle },
+  ) => Promise<Session>;
   refresh: () => Promise<void>;
   mergeUser: (patch: Partial<UserProfile>) => void;
   logout: () => void;
@@ -44,6 +48,7 @@ const AuthContext = createContext<AuthValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => loadSession());
+  const [isRestoringSession, setIsRestoringSession] = useState(true);
   const toast = useToast();
 
   const logout = useCallback(() => {
@@ -66,52 +71,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return next;
   }, []);
 
-  const login = useCallback(
-    async (role: Role, mobile: string, password: string) => {
-      const result = await api.post<LoginResponse>(
-        `/auth/${role}/login`,
-        { mobile, password },
-        { auth: false },
-      );
-      return persist({ token: result.token, role: result.role, user: { ...result.user, role: result.role } });
-    },
-    [persist],
-  );
-
-  const requestOtp = useCallback(async (role: 'customer' | 'rider', mobile: string) =>
-    api.post<{ developmentOtp?: string; expiresInSeconds: number }>(`/auth/${role}/request-otp`, { mobile }, { auth: false }), []);
-  const verifyOtp = useCallback(async (role: 'customer' | 'rider', mobile: string, otp: string) => {
-    const result = await api.post<LoginResponse>(`/auth/${role}/verify-otp`, { mobile, otp }, { auth: false });
+  const login = useCallback(async (mobile: string, password: string) => {
+    const result = await api.post<LoginResponse>(
+      '/auth/admin/login',
+      { mobile, password },
+      { auth: false },
+    );
     return persist({ token: result.token, role: result.role, user: { ...result.user, role: result.role } });
   }, [persist]);
 
-  const registerCustomer = useCallback(
-    async (input: { name: string; mobile: string; password: string }) => {
-      const result = await api.post<LoginResponse>('/auth/customer/register', input, {
-        auth: false,
-      });
-      return persist({
-        token: result.token,
-        role: 'customer',
-        user: { ...result.user, role: 'customer' },
-      });
-    },
-    [persist],
-  );
-
-  const registerRider = useCallback(
-    async (input: RegisterRiderInput) => {
-      const result = await api.post<LoginResponse>('/auth/rider/register', input, {
-        auth: false,
-      });
-      return persist({
-        token: result.token,
-        role: 'rider',
-        user: { ...result.user, role: 'rider' },
-      });
-    },
-    [persist],
-  );
+  const requestOtp = useCallback(async (role: 'customer' | 'rider', mobile: string) =>
+    api.post<OtpRequestResult>(`/auth/${role}/request-otp`, { mobile }, { auth: false }), []);
+  const verifyOtp = useCallback(async (
+    role: 'customer' | 'rider',
+    mobile: string,
+    otp: string,
+    registration?: { name: string; vehicle?: Vehicle },
+  ) => {
+    const result = await api.post<LoginResponse>(
+      `/auth/${role}/verify-otp`,
+      { mobile, otp, ...registration },
+      { auth: false },
+    );
+    return persist({ token: result.token, role: result.role, user: { ...result.user, role: result.role } });
+  }, [persist]);
 
   const refresh = useCallback(async () => {
     if (!loadSession()) return;
@@ -146,10 +129,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (loadSession()) void refresh();
-    // Only run on mount; refresh is stable enough for this purpose.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let active = true;
+    const restore = async () => {
+      if (loadSession()) await refresh();
+      if (active) setIsRestoringSession(false);
+    };
+    void restore();
+    return () => {
+      active = false;
+    };
+  }, [refresh]);
 
   const value = useMemo<AuthValue>(
     () => ({
@@ -157,16 +146,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: session?.user ?? null,
       role: session?.role ?? null,
       isAuthenticated: Boolean(session),
+      isRestoringSession,
       login,
       requestOtp,
       verifyOtp,
-      registerCustomer,
-      registerRider,
       refresh,
       mergeUser,
       logout,
     }),
-    [session, login, requestOtp, verifyOtp, registerCustomer, registerRider, refresh, mergeUser, logout],
+    [session, isRestoringSession, login, requestOtp, verifyOtp, refresh, mergeUser, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

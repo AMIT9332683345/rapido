@@ -9,7 +9,7 @@ const userSchema = new Schema(
       unique: true,
       match: /^[6-9]\d{9}$/,
     },
-    passwordHash: { type: String, required: true, select: false },
+    passwordHash: { type: String, required: false, select: false },
     loginOtpHash: { type: String, default: null, select: false },
     loginOtpExpiresAt: { type: Date, default: null, select: false },
     loginOtpAttempts: { type: Number, default: 0, select: false },
