@@ -38,6 +38,10 @@ cp frontend/.env.example frontend/.env
 | `LOGIN_OTP_RESEND_SECONDS` | no | `30` | Minimum delay between login OTP requests |
 | `LOGIN_OTP_MAX_SENDS_PER_HOUR` | no | `5` | Login OTP request cap per number and role |
 | `DEV_OTP_ENABLED` | no | `false` | Set `true` only for local development; never returns OTP values in production |
+| `TWILIO_ACCOUNT_SID` | production OTP | — | Twilio account SID |
+| `TWILIO_AUTH_TOKEN` | production OTP | — | Twilio authentication token |
+| `TWILIO_FROM_NUMBER` | one of sender fields | — | Twilio phone number, for example `+15005550006` |
+| `TWILIO_MESSAGING_SERVICE_SID` | one of sender fields | — | Preferred Twilio Messaging Service SID |
 | `OSM_USER_AGENT` | no | `SUZZEE-Ride/1.0` | Nominatim requires a descriptive UA |
 | `SUPPORT_PHONE` | no | — | Shown in the apps |
 | `SUPPORT_EMAIL` | no | — | Shown in the apps when set; hidden when empty |

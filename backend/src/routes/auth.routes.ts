@@ -15,7 +15,7 @@ import { normalizeMobile } from '../utils/phone.js';
 import { signAccessToken } from '../utils/jwt.js';
 import { env } from '../config/env.js';
 import {
-  assertOtpDeliveryConfigured,
+  deliverLoginOtp,
   generateLoginOtp,
   getDevelopmentOtp,
   hashLoginOtp,
@@ -96,7 +96,6 @@ router.post('/:role/request-otp', authLimiter, asyncHandler(async (req, res) => 
     accountExists = Boolean(await RiderModel.exists({ mobile }));
   }
 
-  assertOtpDeliveryConfigured();
   const now = new Date();
   const cooldownMs = env.LOGIN_OTP_RESEND_SECONDS * 1_000;
   const windowMs = 60 * 60 * 1_000;
@@ -115,6 +114,7 @@ router.post('/:role/request-otp', authLimiter, asyncHandler(async (req, res) => 
 
   const otp = generateLoginOtp();
   const otpHash = await hashLoginOtp(otp);
+  await deliverLoginOtp(mobile, otp);
   const expiresAt = new Date(now.getTime() + env.LOGIN_OTP_TTL_MINUTES * 60_000);
   const purgeAt = new Date(now.getTime() + 24 * 60 * 60_000);
   if (!challenge) {

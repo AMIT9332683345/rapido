@@ -47,6 +47,10 @@ const schema = z.object({
   LOGIN_OTP_RESEND_SECONDS: z.coerce.number().int().min(15).max(300).default(30),
   LOGIN_OTP_MAX_SENDS_PER_HOUR: z.coerce.number().int().min(1).max(20).default(5),
   DEV_OTP_ENABLED: boolFromString('false'),
+  TWILIO_ACCOUNT_SID: optionalString,
+  TWILIO_AUTH_TOKEN: optionalString,
+  TWILIO_FROM_NUMBER: optionalString,
+  TWILIO_MESSAGING_SERVICE_SID: optionalString,
 
   OSM_USER_AGENT: z.string().default('SUZZEE-Ride/1.0'),
   GOOGLE_PLACES_API_KEY: optionalString,
