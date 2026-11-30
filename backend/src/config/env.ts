@@ -42,6 +42,8 @@ const schema = z.object({
   RIDE_REQUEST_MAX_ROUNDS: z.coerce.number().int().positive().default(6),
   RIDE_OTP_TTL_MINUTES: z.coerce.number().int().min(1).max(30).default(10),
   RIDE_OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
+  LOGIN_OTP_TTL_MINUTES: z.coerce.number().int().min(1).max(15).default(5),
+  LOGIN_OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
 
   OSM_USER_AGENT: z.string().default('SuzzeeRide/1.0'),
   GOOGLE_PLACES_API_KEY: optionalString,

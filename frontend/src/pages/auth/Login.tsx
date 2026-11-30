@@ -19,12 +19,15 @@ export default function Login() {
   const [params, setParams] = useSearchParams();
   const role = coerceRole(params.get('role'));
   const next = params.get('next');
-  const { session, login } = useAuth();
+  const { session, login, requestOtp, verifyOtp } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
 
   const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [developmentOtp, setDevelopmentOtp] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,13 +50,24 @@ export default function Login() {
       setError('Enter a valid 10 digit Indian mobile number.');
       return;
     }
-    if (!password) {
+    if (role === 'admin' && !password) {
       setError('Enter your password.');
       return;
     }
     setBusy(true);
     try {
-      const result = await login(role, mobile, password);
+      if (role !== 'admin' && !otpRequested) {
+        const result = await requestOtp(role, mobile);
+        setDevelopmentOtp(result.developmentOtp ?? null);
+        setOtpRequested(true);
+        toast.success('OTP created. Paste it below to continue.');
+        return;
+      }
+      if (role !== 'admin' && otp.length !== 6) {
+        setError('Enter the 6-digit OTP.');
+        return;
+      }
+      const result = role === 'admin' ? await login(role, mobile, password) : await verifyOtp(role, mobile, otp);
       toast.success(`Welcome back, ${result.user.name.split(' ')[0]}.`);
       navigate(
         next && next.startsWith(homeForRole(result.role)) ? next : homeForRole(result.role),
@@ -94,11 +108,11 @@ export default function Login() {
             inputMode="numeric"
             autoComplete="tel"
             icon={<Phone size={17} />}
-            disabled={busy}
+            disabled={busy || otpRequested}
           />
         </Field>
 
-        <Field label="Password">
+        {role === 'admin' ? <Field label="Password">
           <PasswordInput
             value={password}
             onChange={(event) => setPassword(event.target.value)}
@@ -106,7 +120,17 @@ export default function Login() {
             autoComplete="current-password"
             disabled={busy}
           />
-        </Field>
+        </Field> : otpRequested ? <Field label="One-time password" hint="Valid for 5 minutes">
+          <Input value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit OTP" inputMode="numeric" autoComplete="one-time-code" disabled={busy} />
+        </Field> : null}
+
+        {developmentOtp ? (
+          <div className="rounded-2xl border border-mango/40 bg-mango-100 px-3.5 py-3 text-[12.5px] text-ink">
+            <p className="font-semibold">Development OTP</p>
+            <p className="mt-1 font-mono text-lg font-bold tracking-[0.2em]">{developmentOtp}</p>
+            <p className="mt-1 text-[11px] text-muted">Visible only outside production. Connect SMS/WhatsApp before launch.</p>
+          </div>
+        ) : null}
 
         {error ? (
           <p className="rounded-2xl bg-danger-100 px-3.5 py-2.5 text-[12.5px] font-medium leading-relaxed text-danger">
@@ -115,7 +139,7 @@ export default function Login() {
         ) : null}
 
         <Button type="submit" size="lg" block loading={busy} icon={<ArrowRight size={18} />}>
-          Sign in
+          {role === 'admin' ? 'Sign in' : otpRequested ? 'Verify OTP' : 'Get OTP'}
         </Button>
       </form>
 
@@ -128,7 +152,9 @@ export default function Login() {
           </p>
         </div>
       ) : (
-        <p className="mt-6 text-center text-[13px] text-muted">
+        <div className="mt-6 text-center text-[13px] text-muted">
+          {otpRequested ? <button type="button" onClick={() => { setOtpRequested(false); setOtp(''); setDevelopmentOtp(null); }} className="font-semibold text-ink underline decoration-mango decoration-2 underline-offset-4">Use a different number</button> : null}
+          {!otpRequested ? <p>
           New to {APP_NAME}?{' '}
           <Link
             to={`/register?role=${role}`}
@@ -136,7 +162,8 @@ export default function Login() {
           >
             {role === 'rider' ? 'Register as a rider' : 'Create an account'}
           </Link>
-        </p>
+          </p> : null}
+        </div>
       )}
 
       <div className="mt-6 flex items-center justify-center gap-4 text-[11.5px] text-muted">

@@ -12,6 +12,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { HttpError } from '../utils/httpError.js';
 import { normalizeMobile } from '../utils/phone.js';
 import { signAccessToken } from '../utils/jwt.js';
+import { env, isProd } from '../config/env.js';
 
 const router = Router();
 
@@ -24,6 +25,45 @@ const loginSchema = z.object({
   mobile: z.string().min(10, 'Enter your mobile number'),
   password: z.string().min(1, 'Enter your password'),
 });
+
+const otpRequestSchema = z.object({ mobile: z.string().min(10, 'Enter your mobile number') });
+const otpVerifySchema = otpRequestSchema.extend({ otp: z.string().regex(/^\d{6}$/, 'Enter the 6-digit OTP') });
+
+function loginPayload(role: 'customer' | 'rider', account: any) {
+  return {
+    token: signAccessToken({ sub: String(account._id), role }), role,
+    user: role === 'customer'
+      ? { id: String(account._id), name: account.name, mobile: account.mobile, photoUrl: account.photoUrl ?? null }
+      : { id: String(account._id), name: account.name, mobile: account.mobile, photoUrl: account.photoUrl ?? null, status: account.status, isOnline: account.isOnline, rating: account.rating, totalRides: account.totalRides, needsApproval: account.status !== 'approved' },
+  };
+}
+
+router.post('/:role/request-otp', authLimiter, asyncHandler(async (req, res) => {
+  const role = z.enum(['customer', 'rider']).parse(req.params.role);
+  const mobile = normalizeMobile(otpRequestSchema.parse(req.body).mobile);
+  const Model = role === 'customer' ? UserModel : RiderModel;
+  const account = await Model.findOne({ mobile }).select('+loginOtpHash +loginOtpExpiresAt +loginOtpAttempts');
+  if (!account) throw HttpError.notFound('No account found for this number. Please create an account first.', 'ACCOUNT_NOT_FOUND');
+  if (role === 'customer' && (account as any).isBlocked) throw HttpError.forbidden('This account is blocked. Please contact support.');
+  const otp = String(Math.floor(100000 + Math.random() * 900000));
+  (account as any).loginOtpHash = await bcrypt.hash(otp, 11);
+  (account as any).loginOtpExpiresAt = new Date(Date.now() + env.LOGIN_OTP_TTL_MINUTES * 60_000);
+  (account as any).loginOtpAttempts = 0;
+  await account.save();
+  res.json({ ok: true, expiresInSeconds: env.LOGIN_OTP_TTL_MINUTES * 60, developmentOtp: isProd ? undefined : otp });
+}));
+
+router.post('/:role/verify-otp', authLimiter, asyncHandler(async (req, res) => {
+  const role = z.enum(['customer', 'rider']).parse(req.params.role);
+  const body = otpVerifySchema.parse(req.body);
+  const Model = role === 'customer' ? UserModel : RiderModel;
+  const account = await Model.findOne({ mobile: normalizeMobile(body.mobile) }).select('+loginOtpHash +loginOtpExpiresAt +loginOtpAttempts');
+  if (!account || !(account as any).loginOtpHash || !(account as any).loginOtpExpiresAt || (account as any).loginOtpExpiresAt < new Date()) throw HttpError.unauthorized('OTP expired. Request a new OTP.');
+  if ((account as any).loginOtpAttempts >= env.LOGIN_OTP_MAX_ATTEMPTS) throw HttpError.unauthorized('Too many incorrect attempts. Request a new OTP.');
+  if (!(await bcrypt.compare(body.otp, (account as any).loginOtpHash))) { (account as any).loginOtpAttempts += 1; await account.save(); throw HttpError.unauthorized('Incorrect OTP.'); }
+  (account as any).loginOtpHash = null; (account as any).loginOtpExpiresAt = null; (account as any).loginOtpAttempts = 0; (account as any).lastLoginAt = new Date(); await account.save();
+  res.json(loginPayload(role, account));
+}));
 
 router.post(
   '/customer/register',
