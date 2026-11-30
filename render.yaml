@@ -34,14 +34,6 @@ services:
         sync: false
       - key: SUPPORT_EMAIL
         sync: false
-      - key: TWILIO_ACCOUNT_SID
-        sync: false
-      - key: TWILIO_AUTH_TOKEN
-        sync: false
-      - key: TWILIO_FROM_NUMBER
-        sync: false
-      - key: TWILIO_MESSAGING_SERVICE_SID
-        sync: false
     disk:
       name: amit-uploads
       mountPath: /var/data

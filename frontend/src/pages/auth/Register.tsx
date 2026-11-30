@@ -10,6 +10,7 @@ import { errorMessage } from '../../lib/api';
 import { homeForRole } from '../../lib/session';
 import type { Role } from '../../types';
 import { APP_NAME } from '../../config';
+import { DemoOtpPanel } from './DemoOtpPanel';
 
 type RegisterRole = 'customer' | 'rider';
 
@@ -38,6 +39,14 @@ export default function Register() {
   const [developmentOtp, setDevelopmentOtp] = useState<string | null>(() => {
     const state = location.state as { developmentOtp?: string } | null;
     return state?.developmentOtp ?? null;
+  });
+  const [otpRequestId, setOtpRequestId] = useState(() => {
+    const state = location.state as { requestId?: string } | null;
+    return state?.requestId ?? '';
+  });
+  const [otpExpiresInSeconds, setOtpExpiresInSeconds] = useState(() => {
+    const state = location.state as { expiresInSeconds?: number } | null;
+    return state?.expiresInSeconds ?? 0;
   });
   const [resendCountdown, setResendCountdown] = useState(() => {
     const state = location.state as { resendInSeconds?: number } | null;
@@ -79,6 +88,8 @@ export default function Register() {
     setOtpRequested(false);
     setRegistrationRequired(null);
     setDevelopmentOtp(null);
+    setOtpRequestId('');
+    setOtpExpiresInSeconds(0);
     setOtp('');
     setResendCountdown(0);
   };
@@ -107,10 +118,12 @@ export default function Register() {
     setBusy(true);
     try {
       if (!otpRequested) {
-        const result = await requestOtp(role, mobile.replace(/\D/g, ''));
+        const result = await requestOtp(role, mobile.replace(/\D/g, ''), 'registration');
         setOtpRequested(true);
         setRegistrationRequired(result.registrationRequired);
-        setDevelopmentOtp(result.developmentOtp ?? null);
+        setDevelopmentOtp(result.demoOtp ?? null);
+        setOtpRequestId(result.requestId);
+        setOtpExpiresInSeconds(result.expiresInSeconds);
         setResendCountdown(result.resendInSeconds);
         toast.success(
           result.registrationRequired
@@ -137,7 +150,14 @@ export default function Register() {
               : {}),
           }
         : undefined;
-      const result = await verifyOtp(role, mobile.replace(/\D/g, ''), otp, registration);
+      const result = await verifyOtp(
+        role,
+        mobile.replace(/\D/g, ''),
+        otp,
+        otpRequestId,
+        'registration',
+        registration,
+      );
       if (registrationRequired && role === 'rider') {
         toast.success('Account created. Upload your documents for approval.', 'Welcome');
       } else {
@@ -272,6 +292,9 @@ export default function Register() {
 
         {otpRequested ? (
           <>
+            {developmentOtp ? (
+              <DemoOtpPanel code={developmentOtp} expiresInSeconds={otpExpiresInSeconds} />
+            ) : null}
             <Field label="One-time password" hint="Valid for 5 minutes" required>
               <Input
                 value={otp}
@@ -282,13 +305,6 @@ export default function Register() {
                 disabled={busy}
               />
             </Field>
-            {developmentOtp ? (
-              <div className="rounded-2xl border border-mango/40 bg-mango-100 px-3.5 py-3 text-[12.5px] text-ink">
-                <p className="font-semibold">Development OTP</p>
-                <p className="mt-1 font-mono text-lg font-bold tracking-[0.2em]">{developmentOtp}</p>
-                <p className="mt-1 text-[11px] text-muted">Visible only when development OTP mode is enabled.</p>
-              </div>
-            ) : null}
             <div className="flex items-center justify-between gap-3 text-[12px] text-muted">
               <span>
                 {resendCountdown > 0 ? `Resend code in ${resendCountdown}s` : 'Didn’t receive a code?'}
@@ -299,8 +315,10 @@ export default function Register() {
                   setError(null);
                   setBusy(true);
                   try {
-                    const result = await requestOtp(role, mobile.replace(/\D/g, ''));
-                    setDevelopmentOtp(result.developmentOtp ?? null);
+                    const result = await requestOtp(role, mobile.replace(/\D/g, ''), 'registration');
+                    setDevelopmentOtp(result.demoOtp ?? null);
+                    setOtpRequestId(result.requestId);
+                    setOtpExpiresInSeconds(result.expiresInSeconds);
                     setResendCountdown(result.resendInSeconds);
                     toast.success('A new OTP has been sent.');
                   } catch (err) {

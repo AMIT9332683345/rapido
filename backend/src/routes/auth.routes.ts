@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
@@ -13,11 +14,10 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { HttpError } from '../utils/httpError.js';
 import { normalizeMobile } from '../utils/phone.js';
 import { signAccessToken } from '../utils/jwt.js';
-import { env } from '../config/env.js';
+import { env, isDemoOtpMode } from '../config/env.js';
 import {
-  deliverLoginOtp,
   generateLoginOtp,
-  getDevelopmentOtp,
+  getDemoOtp,
   hashLoginOtp,
   verifyLoginOtp,
 } from '../services/loginOtpService.js';
@@ -29,7 +29,10 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Enter your password'),
 });
 
-const otpRequestSchema = z.object({ mobile: z.string().min(10, 'Enter your mobile number') });
+const otpRequestSchema = z.object({
+  mobile: z.string().min(10, 'Enter your mobile number'),
+  intent: z.enum(['login', 'registration']).default('login'),
+});
 const vehicleSchema = z.object({
   type: z.enum(['bike', 'scooter']).default('bike'),
   make: z.string().trim().min(2, 'Enter the vehicle make').max(60),
@@ -40,6 +43,7 @@ const vehicleSchema = z.object({
   year: z.coerce.number().int().min(1980).max(2100).nullable().optional(),
 });
 const otpVerifySchema = otpRequestSchema.extend({
+  requestId: z.string().uuid(),
   otp: z.string().regex(/^\d{6}$/, 'Enter the 6-digit OTP'),
   name: z.string().trim().min(2, 'Enter your name').max(80).optional(),
   vehicle: vehicleSchema.optional(),
@@ -83,8 +87,13 @@ function loginPayload(
 }
 
 router.post('/:role/request-otp', authLimiter, asyncHandler(async (req, res) => {
+  if (!isDemoOtpMode) {
+    throw HttpError.unavailable('Demo OTP mode is disabled for this environment.');
+  }
+
   const role = z.enum(['customer', 'rider']).parse(req.params.role);
-  const mobile = normalizeMobile(otpRequestSchema.parse(req.body).mobile);
+  const body = otpRequestSchema.parse(req.body);
+  const mobile = normalizeMobile(body.mobile);
   let accountExists = false;
   if (role === 'customer') {
     const customer = await UserModel.findOne({ mobile });
@@ -94,6 +103,10 @@ router.post('/:role/request-otp', authLimiter, asyncHandler(async (req, res) => 
     accountExists = Boolean(customer);
   } else {
     accountExists = Boolean(await RiderModel.exists({ mobile }));
+  }
+
+  if (body.intent === 'login' && !accountExists) {
+    throw HttpError.notFound('No account found for this mobile number.');
   }
 
   const now = new Date();
@@ -114,7 +127,7 @@ router.post('/:role/request-otp', authLimiter, asyncHandler(async (req, res) => 
 
   const otp = generateLoginOtp();
   const otpHash = await hashLoginOtp(otp);
-  await deliverLoginOtp(mobile, otp);
+  const requestId = randomUUID();
   const expiresAt = new Date(now.getTime() + env.LOGIN_OTP_TTL_MINUTES * 60_000);
   const purgeAt = new Date(now.getTime() + 24 * 60 * 60_000);
   if (!challenge) {
@@ -122,6 +135,8 @@ router.post('/:role/request-otp', authLimiter, asyncHandler(async (req, res) => 
       challenge = await LoginOtpChallengeModel.create({
         role,
         mobile,
+        requestId,
+        intent: body.intent,
         otpHash,
         otpExpiresAt: expiresAt,
         attempts: 0,
@@ -140,6 +155,8 @@ router.post('/:role/request-otp', authLimiter, asyncHandler(async (req, res) => 
       { _id: challenge._id, lastSentAt: challenge.lastSentAt },
       {
         $set: {
+          requestId,
+          intent: body.intent,
           otpHash,
           otpExpiresAt: expiresAt,
           attempts: 0,
@@ -161,25 +178,42 @@ router.post('/:role/request-otp', authLimiter, asyncHandler(async (req, res) => 
     registrationRequired: !accountExists,
     expiresInSeconds: env.LOGIN_OTP_TTL_MINUTES * 60,
     resendInSeconds: env.LOGIN_OTP_RESEND_SECONDS,
-    developmentOtp: getDevelopmentOtp(otp),
+    requestId,
+    demoOtp: getDemoOtp(otp),
   });
 }));
 
 router.post('/:role/verify-otp', authLimiter, asyncHandler(async (req, res) => {
+  if (!isDemoOtpMode) {
+    throw HttpError.unavailable('Demo OTP mode is disabled for this environment.');
+  }
+
   const role = z.enum(['customer', 'rider']).parse(req.params.role);
   const body = otpVerifySchema.parse(req.body);
   const mobile = normalizeMobile(body.mobile);
   const now = new Date();
-  const challenge = await LoginOtpChallengeModel.findOne({ role, mobile }).select('+otpHash');
+  const challenge = await LoginOtpChallengeModel.findOne({
+    role,
+    mobile,
+    requestId: body.requestId,
+  }).select('+otpHash');
   if (!challenge || challenge.otpExpiresAt <= now) {
     throw HttpError.unauthorized('OTP expired. Request a new OTP.');
+  }
+  if (challenge.intent !== body.intent) {
+    throw HttpError.unauthorized('This OTP does not belong to the requested authentication flow.');
   }
   if (challenge.attempts >= env.LOGIN_OTP_MAX_ATTEMPTS) {
     throw HttpError.unauthorized('Too many incorrect attempts. Request a new OTP.');
   }
   if (!(await verifyLoginOtp(body.otp, challenge.otpHash))) {
     const attempt = await LoginOtpChallengeModel.updateOne(
-      { _id: challenge._id, otpExpiresAt: { $gt: now }, attempts: { $lt: env.LOGIN_OTP_MAX_ATTEMPTS } },
+      {
+        _id: challenge._id,
+        requestId: body.requestId,
+        otpExpiresAt: { $gt: now },
+        attempts: { $lt: env.LOGIN_OTP_MAX_ATTEMPTS },
+      },
       { $inc: { attempts: 1 } },
     );
     if (!attempt.modifiedCount) {
@@ -195,6 +229,9 @@ router.post('/:role/verify-otp', authLimiter, asyncHandler(async (req, res) => {
   }
 
   if (!customer && !rider) {
+    if (challenge.intent !== 'registration') {
+      throw HttpError.notFound('No account found for this mobile number.');
+    }
     if (!body.name) throw HttpError.badRequest('Complete your registration details to continue.');
     if (role === 'rider' && !body.vehicle) {
       throw HttpError.badRequest('Complete your vehicle details to continue.');
@@ -208,6 +245,7 @@ router.post('/:role/verify-otp', authLimiter, asyncHandler(async (req, res) => {
 
   const consumed = await LoginOtpChallengeModel.findOneAndDelete({
     _id: challenge._id,
+    requestId: body.requestId,
     otpHash: challenge.otpHash,
     otpExpiresAt: { $gt: now },
     attempts: { $lt: env.LOGIN_OTP_MAX_ATTEMPTS },

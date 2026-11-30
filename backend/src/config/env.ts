@@ -46,11 +46,7 @@ const schema = z.object({
   LOGIN_OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
   LOGIN_OTP_RESEND_SECONDS: z.coerce.number().int().min(15).max(300).default(30),
   LOGIN_OTP_MAX_SENDS_PER_HOUR: z.coerce.number().int().min(1).max(20).default(5),
-  DEV_OTP_ENABLED: boolFromString('false'),
-  TWILIO_ACCOUNT_SID: optionalString,
-  TWILIO_AUTH_TOKEN: optionalString,
-  TWILIO_FROM_NUMBER: optionalString,
-  TWILIO_MESSAGING_SERVICE_SID: optionalString,
+  DEMO_OTP_MODE: boolFromString('false'),
 
   OSM_USER_AGENT: z.string().default('SUZZEE-Ride/1.0'),
   GOOGLE_PLACES_API_KEY: optionalString,
@@ -65,6 +61,14 @@ const schema = z.object({
   FCM_PROJECT_ID: optionalString,
   FCM_CLIENT_EMAIL: optionalString,
   FCM_PRIVATE_KEY: optionalString,
+}).superRefine((value, context) => {
+  if (value.NODE_ENV === 'production' && value.DEMO_OTP_MODE) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['DEMO_OTP_MODE'],
+      message: 'DEMO_OTP_MODE cannot be enabled in production.',
+    });
+  }
 });
 
 const parsed = schema.safeParse(process.env);
@@ -81,7 +85,7 @@ export const env = parsed.data;
 
 export const isProd = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
-export const isDevOtpEnabled = env.NODE_ENV === 'development' && env.DEV_OTP_ENABLED;
+export const isDemoOtpMode = env.NODE_ENV !== 'production' && env.DEMO_OTP_MODE;
 
 // Browsers send Origin as scheme://host[:port] with no path or trailing slash.
 function toOrigin(value: string): string {

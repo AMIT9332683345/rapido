@@ -19,7 +19,8 @@ interface LoginResponse {
 }
 
 interface OtpRequestResult {
-  developmentOtp?: string;
+  demoOtp?: string;
+  requestId: string;
   expiresInSeconds: number;
   resendInSeconds: number;
   registrationRequired: boolean;
@@ -32,11 +33,17 @@ interface AuthValue {
   isAuthenticated: boolean;
   isRestoringSession: boolean;
   login: (mobile: string, password: string) => Promise<Session>;
-  requestOtp: (role: 'customer' | 'rider', mobile: string) => Promise<OtpRequestResult>;
+  requestOtp: (
+    role: 'customer' | 'rider',
+    mobile: string,
+    intent?: 'login' | 'registration',
+  ) => Promise<OtpRequestResult>;
   verifyOtp: (
     role: 'customer' | 'rider',
     mobile: string,
     otp: string,
+    requestId: string,
+    intent?: 'login' | 'registration',
     registration?: { name: string; vehicle?: Vehicle },
   ) => Promise<Session>;
   refresh: () => Promise<void>;
@@ -80,17 +87,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return persist({ token: result.token, role: result.role, user: { ...result.user, role: result.role } });
   }, [persist]);
 
-  const requestOtp = useCallback(async (role: 'customer' | 'rider', mobile: string) =>
-    api.post<OtpRequestResult>(`/auth/${role}/request-otp`, { mobile }, { auth: false }), []);
+  const requestOtp = useCallback(async (
+    role: 'customer' | 'rider',
+    mobile: string,
+    intent: 'login' | 'registration' = 'login',
+  ) => api.post<OtpRequestResult>(`/auth/${role}/request-otp`, { mobile, intent }, { auth: false }), []);
   const verifyOtp = useCallback(async (
     role: 'customer' | 'rider',
     mobile: string,
     otp: string,
+    requestId: string,
+    intent: 'login' | 'registration' = 'login',
     registration?: { name: string; vehicle?: Vehicle },
   ) => {
     const result = await api.post<LoginResponse>(
       `/auth/${role}/verify-otp`,
-      { mobile, otp, ...registration },
+      { mobile, otp, requestId, intent, ...registration },
       { auth: false },
     );
     return persist({ token: result.token, role: result.role, user: { ...result.user, role: result.role } });

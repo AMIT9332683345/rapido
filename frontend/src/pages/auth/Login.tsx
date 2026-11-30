@@ -10,6 +10,7 @@ import { errorMessage } from '../../lib/api';
 import { homeForRole } from '../../lib/session';
 import type { Role } from '../../types';
 import { APP_NAME } from '../../config';
+import { DemoOtpPanel } from './DemoOtpPanel';
 
 function coerceRole(value: string | null): Role {
   return value === 'rider' || value === 'admin' ? value : 'customer';
@@ -28,6 +29,8 @@ export default function Login() {
   const [otp, setOtp] = useState('');
   const [otpRequested, setOtpRequested] = useState(false);
   const [developmentOtp, setDevelopmentOtp] = useState<string | null>(null);
+  const [otpRequestId, setOtpRequestId] = useState('');
+  const [otpExpiresInSeconds, setOtpExpiresInSeconds] = useState(0);
   const [resendCountdown, setResendCountdown] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +55,8 @@ export default function Login() {
     setError(null);
     setOtpRequested(false);
     setDevelopmentOtp(null);
+    setOtpRequestId('');
+    setOtpExpiresInSeconds(0);
     setOtp('');
     setResendCountdown(0);
   };
@@ -76,13 +81,17 @@ export default function Login() {
             state: {
               mobile,
               otpRequested: true,
-              developmentOtp: result.developmentOtp,
+              developmentOtp: result.demoOtp,
+              requestId: result.requestId,
+              expiresInSeconds: result.expiresInSeconds,
               resendInSeconds: result.resendInSeconds,
             },
           });
           return;
         }
-        setDevelopmentOtp(result.developmentOtp ?? null);
+        setDevelopmentOtp(result.demoOtp ?? null);
+        setOtpRequestId(result.requestId);
+        setOtpExpiresInSeconds(result.expiresInSeconds);
         setOtpRequested(true);
         setResendCountdown(result.resendInSeconds);
         toast.success('OTP sent. Enter it below to continue.');
@@ -92,7 +101,9 @@ export default function Login() {
         setError('Enter the 6-digit OTP.');
         return;
       }
-      const result = role === 'admin' ? await login(mobile, password) : await verifyOtp(role, mobile, otp);
+      const result = role === 'admin'
+        ? await login(mobile, password)
+        : await verifyOtp(role, mobile, otp, otpRequestId);
       toast.success(`Welcome back, ${result.user.name.split(' ')[0]}.`);
       navigate(
         next && next.startsWith(homeForRole(result.role)) ? next : homeForRole(result.role),
@@ -110,7 +121,9 @@ export default function Login() {
     setBusy(true);
     try {
       const result = await requestOtp(role as 'customer' | 'rider', mobile);
-      setDevelopmentOtp(result.developmentOtp ?? null);
+      setDevelopmentOtp(result.demoOtp ?? null);
+      setOtpRequestId(result.requestId);
+      setOtpExpiresInSeconds(result.expiresInSeconds);
       setResendCountdown(result.resendInSeconds);
       toast.success('A new OTP has been sent.');
     } catch (err) {
@@ -152,6 +165,10 @@ export default function Login() {
           />
         </Field>
 
+        {developmentOtp ? (
+          <DemoOtpPanel code={developmentOtp} expiresInSeconds={otpExpiresInSeconds} />
+        ) : null}
+
         {role === 'admin' ? <Field label="Password">
           <PasswordInput
             value={password}
@@ -163,14 +180,6 @@ export default function Login() {
         </Field> : otpRequested ? <Field label="One-time password" hint="Valid for 5 minutes">
           <Input value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit OTP" inputMode="numeric" autoComplete="one-time-code" disabled={busy} />
         </Field> : null}
-
-        {developmentOtp ? (
-          <div className="rounded-2xl border border-mango/40 bg-mango-100 px-3.5 py-3 text-[12.5px] text-ink">
-            <p className="font-semibold">Development OTP</p>
-            <p className="mt-1 font-mono text-lg font-bold tracking-[0.2em]">{developmentOtp}</p>
-            <p className="mt-1 text-[11px] text-muted">Visible only outside production. Connect SMS/WhatsApp before launch.</p>
-          </div>
-        ) : null}
 
         {error ? (
           <p className="rounded-2xl bg-danger-100 px-3.5 py-2.5 text-[12.5px] font-medium leading-relaxed text-danger">
@@ -209,7 +218,7 @@ export default function Login() {
         </div>
       ) : (
         <div className="mt-6 text-center text-[13px] text-muted">
-          {otpRequested ? <button type="button" onClick={() => { setOtpRequested(false); setOtp(''); setDevelopmentOtp(null); }} className="font-semibold text-ink underline decoration-mango decoration-2 underline-offset-4">Use a different number</button> : null}
+          {otpRequested ? <button type="button" onClick={() => { setOtpRequested(false); setOtp(''); setDevelopmentOtp(null); setOtpRequestId(''); setOtpExpiresInSeconds(0); }} className="font-semibold text-ink underline decoration-mango decoration-2 underline-offset-4">Use a different number</button> : null}
           {!otpRequested ? <p>
           New to {APP_NAME}?{' '}
           <Link

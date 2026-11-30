@@ -4,6 +4,8 @@ const loginOtpChallengeSchema = new Schema(
   {
     role: { type: String, enum: ['customer', 'rider'], required: true },
     mobile: { type: String, required: true, match: /^[6-9]\d{9}$/ },
+    requestId: { type: String, required: true },
+    intent: { type: String, enum: ['login', 'registration'], required: true },
     otpHash: { type: String, required: true, select: false },
     otpExpiresAt: { type: Date, required: true },
     attempts: { type: Number, default: 0 },
