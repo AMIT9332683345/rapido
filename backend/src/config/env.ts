@@ -47,6 +47,10 @@ const schema = z.object({
   LOGIN_OTP_RESEND_SECONDS: z.coerce.number().int().min(15).max(300).default(30),
   LOGIN_OTP_MAX_SENDS_PER_HOUR: z.coerce.number().int().min(1).max(20).default(5),
   DEMO_OTP_MODE: boolFromString('false'),
+  OTP_HOST: z.string().default('127.0.0.1'),
+  OTP_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  OTP_SECRET: optionalString,
+  OTP_ALLOWED_ORIGINS: optionalString,
 
   OSM_USER_AGENT: z.string().default('SUZZEE-Ride/1.0'),
   GOOGLE_PLACES_API_KEY: optionalString,
@@ -67,6 +71,26 @@ const schema = z.object({
       code: z.ZodIssueCode.custom,
       path: ['DEMO_OTP_MODE'],
       message: 'DEMO_OTP_MODE cannot be enabled in production.',
+    });
+  }
+  if (value.DEMO_OTP_MODE && (!value.OTP_SECRET || value.OTP_SECRET.length < 32)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['OTP_SECRET'],
+      message: 'OTP_SECRET must contain at least 32 characters when demo OTP mode is enabled.',
+    });
+  }
+  if (
+    value.DEMO_OTP_MODE &&
+    (value.LOGIN_OTP_TTL_MINUTES > 5 ||
+      value.LOGIN_OTP_MAX_ATTEMPTS > 5 ||
+      value.LOGIN_OTP_RESEND_SECONDS < 30 ||
+      value.LOGIN_OTP_MAX_SENDS_PER_HOUR > 5)
+  ) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['DEMO_OTP_MODE'],
+      message: 'Demo OTP limits may not exceed 5 minutes, 5 attempts, 30-second resend cooldown, or 5 sends per hour.',
     });
   }
 });

@@ -1,11 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { AdminModel } from '../models/Admin.js';
-import { LoginOtpChallengeModel } from '../models/LoginOtpChallenge.js';
-import { RiderModel } from '../models/Rider.js';
-import { UserModel } from '../models/User.js';
+import { RiderModel, type RiderDocument } from '../models/Rider.js';
+import { UserModel, type UserDocument } from '../models/User.js';
 import { VehicleModel } from '../models/Vehicle.js';
 import { RiderDocumentModel } from '../models/RiderDocument.js';
 import { authenticate } from '../middleware/auth.js';
@@ -14,13 +12,9 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { HttpError } from '../utils/httpError.js';
 import { normalizeMobile } from '../utils/phone.js';
 import { signAccessToken } from '../utils/jwt.js';
-import { env, isDemoOtpMode } from '../config/env.js';
-import {
-  generateLoginOtp,
-  getDemoOtp,
-  hashLoginOtp,
-  verifyLoginOtp,
-} from '../services/loginOtpService.js';
+import { isDemoOtpMode } from '../config/env.js';
+import { issueLoginOtp, verifyLoginOtp } from '../services/loginOtpService.js';
+import { assertOtpAccountEligible } from '../services/otpAccountPolicy.js';
 
 const router = Router();
 
@@ -49,11 +43,11 @@ const otpVerifySchema = otpRequestSchema.extend({
   vehicle: vehicleSchema.optional(),
 });
 
-function loginPayload(role: 'customer', account: Awaited<ReturnType<typeof UserModel.findById>>): object;
-function loginPayload(role: 'rider', account: Awaited<ReturnType<typeof RiderModel.findById>>): object;
+function loginPayload(role: 'customer', account: UserDocument | null): object;
+function loginPayload(role: 'rider', account: RiderDocument | null): object;
 function loginPayload(
   role: 'customer' | 'rider',
-  account: Awaited<ReturnType<typeof UserModel.findById>> | Awaited<ReturnType<typeof RiderModel.findById>>,
+  account: UserDocument | RiderDocument | null,
 ) {
   if (!account) throw HttpError.unauthorized('Account not found');
   if (role === 'customer') {
@@ -68,7 +62,8 @@ function loginPayload(
       },
     };
   }
-  const rider = account as NonNullable<Awaited<ReturnType<typeof RiderModel.findById>>>;
+  if (!('status' in account)) throw HttpError.unauthorized('Rider account not found');
+  const rider = account;
   return {
     token: signAccessToken({ sub: String(rider._id), role }),
     role,
@@ -86,6 +81,22 @@ function loginPayload(
   };
 }
 
+async function findOtpAccount(role: 'customer' | 'rider', mobile: string) {
+  const customer = role === 'customer' ? await UserModel.findOne({ mobile }) : null;
+  const rider = role === 'rider' ? await RiderModel.findOne({ mobile }) : null;
+  if (customer?.isBlocked) {
+    throw HttpError.forbidden('This account is blocked. Please contact support.');
+  }
+  const account = customer ?? rider;
+  return {
+    customer,
+    rider,
+    accountId: account
+      ? `account:${role}:${String(account._id)}`
+      : `registration:${role}:${mobile}`,
+  };
+}
+
 router.post('/:role/request-otp', authLimiter, asyncHandler(async (req, res) => {
   if (!isDemoOtpMode) {
     throw HttpError.unavailable('Demo OTP mode is disabled for this environment.');
@@ -94,92 +105,19 @@ router.post('/:role/request-otp', authLimiter, asyncHandler(async (req, res) => 
   const role = z.enum(['customer', 'rider']).parse(req.params.role);
   const body = otpRequestSchema.parse(req.body);
   const mobile = normalizeMobile(body.mobile);
-  let accountExists = false;
-  if (role === 'customer') {
-    const customer = await UserModel.findOne({ mobile });
-    if (customer?.isBlocked) {
-      throw HttpError.forbidden('This account is blocked. Please contact support.');
-    }
-    accountExists = Boolean(customer);
-  } else {
-    accountExists = Boolean(await RiderModel.exists({ mobile }));
-  }
+  const account = await findOtpAccount(role, mobile);
+  const accountExists = Boolean(account.customer || account.rider);
+  assertOtpAccountEligible(body.intent, accountExists);
 
-  if (body.intent === 'login' && !accountExists) {
-    throw HttpError.notFound('No account found for this mobile number.');
-  }
-
-  const now = new Date();
-  const cooldownMs = env.LOGIN_OTP_RESEND_SECONDS * 1_000;
-  const windowMs = 60 * 60 * 1_000;
-  let challenge = await LoginOtpChallengeModel.findOne({ role, mobile }).select('+otpHash');
-  if (challenge) {
-    const waitMs = cooldownMs - (now.getTime() - challenge.lastSentAt.getTime());
-    if (waitMs > 0) {
-      const retryAfterSec = Math.ceil(waitMs / 1_000);
-      throw new HttpError(429, `Wait ${retryAfterSec}s before requesting another OTP.`, 'OTP_COOLDOWN', { retryAfterSec });
-    }
-    const inWindow = now.getTime() - challenge.windowStart.getTime() < windowMs;
-    if (inWindow && challenge.sends >= env.LOGIN_OTP_MAX_SENDS_PER_HOUR) {
-      throw new HttpError(429, 'Too many OTP requests. Try again later.', 'OTP_RATE_LIMIT');
-    }
-  }
-
-  const otp = generateLoginOtp();
-  const otpHash = await hashLoginOtp(otp);
-  const requestId = randomUUID();
-  const expiresAt = new Date(now.getTime() + env.LOGIN_OTP_TTL_MINUTES * 60_000);
-  const purgeAt = new Date(now.getTime() + 24 * 60 * 60_000);
-  if (!challenge) {
-    try {
-      challenge = await LoginOtpChallengeModel.create({
-        role,
-        mobile,
-        requestId,
-        intent: body.intent,
-        otpHash,
-        otpExpiresAt: expiresAt,
-        attempts: 0,
-        lastSentAt: now,
-        windowStart: now,
-        sends: 1,
-        purgeAt,
-      });
-    } catch (error) {
-      if ((error as { code?: number }).code !== 11000) throw error;
-      throw new HttpError(429, 'An OTP was just requested. Please wait before trying again.', 'OTP_COOLDOWN');
-    }
-  } else {
-    const inWindow = now.getTime() - challenge.windowStart.getTime() < windowMs;
-    const updated = await LoginOtpChallengeModel.findOneAndUpdate(
-      { _id: challenge._id, lastSentAt: challenge.lastSentAt },
-      {
-        $set: {
-          requestId,
-          intent: body.intent,
-          otpHash,
-          otpExpiresAt: expiresAt,
-          attempts: 0,
-          lastSentAt: now,
-          windowStart: inWindow ? challenge.windowStart : now,
-          sends: inWindow ? challenge.sends + 1 : 1,
-          purgeAt,
-        },
-      },
-      { new: true },
-    );
-    if (!updated) {
-      throw new HttpError(429, 'An OTP was just requested. Please wait before trying again.', 'OTP_COOLDOWN');
-    }
-  }
+  const challenge = await issueLoginOtp({
+    accountId: account.accountId,
+    identifier: mobile,
+    intent: body.intent,
+  });
 
   res.json({
-    ok: true,
     registrationRequired: !accountExists,
-    expiresInSeconds: env.LOGIN_OTP_TTL_MINUTES * 60,
-    resendInSeconds: env.LOGIN_OTP_RESEND_SECONDS,
-    requestId,
-    demoOtp: getDemoOtp(otp),
+    ...challenge,
   });
 }));
 
@@ -191,47 +129,14 @@ router.post('/:role/verify-otp', authLimiter, asyncHandler(async (req, res) => {
   const role = z.enum(['customer', 'rider']).parse(req.params.role);
   const body = otpVerifySchema.parse(req.body);
   const mobile = normalizeMobile(body.mobile);
-  const now = new Date();
-  const challenge = await LoginOtpChallengeModel.findOne({
-    role,
-    mobile,
-    requestId: body.requestId,
-  }).select('+otpHash');
-  if (!challenge || challenge.otpExpiresAt <= now) {
-    throw HttpError.unauthorized('OTP expired. Request a new OTP.');
-  }
-  if (challenge.intent !== body.intent) {
-    throw HttpError.unauthorized('This OTP does not belong to the requested authentication flow.');
-  }
-  if (challenge.attempts >= env.LOGIN_OTP_MAX_ATTEMPTS) {
-    throw HttpError.unauthorized('Too many incorrect attempts. Request a new OTP.');
-  }
-  if (!(await verifyLoginOtp(body.otp, challenge.otpHash))) {
-    const attempt = await LoginOtpChallengeModel.updateOne(
-      {
-        _id: challenge._id,
-        requestId: body.requestId,
-        otpExpiresAt: { $gt: now },
-        attempts: { $lt: env.LOGIN_OTP_MAX_ATTEMPTS },
-      },
-      { $inc: { attempts: 1 } },
-    );
-    if (!attempt.modifiedCount) {
-      throw HttpError.unauthorized('Too many incorrect attempts. Request a new OTP.');
-    }
-    throw HttpError.unauthorized('Incorrect OTP.');
-  }
-
-  let customer = role === 'customer' ? await UserModel.findOne({ mobile }) : null;
-  let rider = role === 'rider' ? await RiderModel.findOne({ mobile }) : null;
-  if (customer?.isBlocked) {
-    throw HttpError.forbidden('This account is blocked. Please contact support.');
+  const account = await findOtpAccount(role, mobile);
+  let customer = account.customer;
+  let rider = account.rider;
+  if (!customer && !rider && body.intent !== 'registration') {
+    throw HttpError.notFound('No account found for this mobile number.');
   }
 
   if (!customer && !rider) {
-    if (challenge.intent !== 'registration') {
-      throw HttpError.notFound('No account found for this mobile number.');
-    }
     if (!body.name) throw HttpError.badRequest('Complete your registration details to continue.');
     if (role === 'rider' && !body.vehicle) {
       throw HttpError.badRequest('Complete your vehicle details to continue.');
@@ -243,14 +148,15 @@ router.post('/:role/verify-otp', authLimiter, asyncHandler(async (req, res) => {
     }
   }
 
-  const consumed = await LoginOtpChallengeModel.findOneAndDelete({
-    _id: challenge._id,
+  await verifyLoginOtp({
+    accountId: account.accountId,
+    identifier: mobile,
     requestId: body.requestId,
-    otpHash: challenge.otpHash,
-    otpExpiresAt: { $gt: now },
-    attempts: { $lt: env.LOGIN_OTP_MAX_ATTEMPTS },
+    intent: body.intent,
+    code: body.otp,
   });
-  if (!consumed) throw HttpError.unauthorized('OTP expired or already used. Request a new OTP.');
+
+  const now = new Date();
 
   if (!customer && !rider) {
     if (role === 'customer') {

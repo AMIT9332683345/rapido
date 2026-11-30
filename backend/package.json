@@ -7,10 +7,12 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
+    "otp:provider": "node -r dotenv/config ../local-otp-provider/otp-server.cjs",
     "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=esm --packages=external --outfile=dist/index.js",
     "typecheck": "tsc --noEmit",
     "seed": "tsx src/seed/runSeed.ts",
     "db:fix-indexes": "node scripts/fix-legacy-indexes.mjs",
+    "test:otp-provider": "node --test ../local-otp-provider/otp-server.test.cjs",
     "test": "node tests/integration.mjs",
     "test:offline": "node --import tsx --test tests/*.test.ts"
   },

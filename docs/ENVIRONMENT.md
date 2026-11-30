@@ -38,6 +38,10 @@ cp frontend/.env.example frontend/.env
 | `LOGIN_OTP_RESEND_SECONDS` | no | `30` | Minimum delay between login OTP requests |
 | `LOGIN_OTP_MAX_SENDS_PER_HOUR` | no | `5` | Login OTP request cap per number and role |
 | `DEMO_OTP_MODE` | no | `false` | Set `true` for internal demo OTPs only; startup rejects it when `NODE_ENV=production` |
+| `OTP_HOST` | no | `127.0.0.1` | Local provider bind address and backend connection host |
+| `OTP_PORT` | no | `4000` | Local OTP provider port |
+| `OTP_SECRET` | demo mode | — | Server-to-server provider secret, at least 32 characters; never expose to the frontend |
+| `OTP_ALLOWED_ORIGINS` | no | localhost origins | Comma-separated CORS origins for local clients |
 | `OSM_USER_AGENT` | no | `SUZZEE-Ride/1.0` | Nominatim requires a descriptive UA |
 | `SUPPORT_PHONE` | no | — | Shown in the apps |
 | `SUPPORT_EMAIL` | no | — | Shown in the apps when set; hidden when empty |
@@ -55,9 +59,11 @@ server creates the admin once and never overwrites an existing account or
 password. After the first successful start you may remove `ADMIN_PASSWORD` from
 the environment, but keep the database account.
 
-Demo OTP mode uses no delivery provider. For local development, set
-`NODE_ENV=development` and `DEMO_OTP_MODE=true`; the generated OTP is shown on
-the login/registration screen. Keep demo mode disabled in production.
+Demo OTP mode uses the local provider in `local-otp-provider/`. For local
+development, set `NODE_ENV=development`, `DEMO_OTP_MODE=true`, and a strong
+`OTP_SECRET`; start it with `npm run otp:provider` from `backend`. See its
+README for connecting additional local applications. Keep demo mode disabled
+in production.
 
 ### Upload storage
 

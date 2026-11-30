@@ -27,6 +27,7 @@ Routing uses a self-hosted OSRM graph. There are no Google or Mapbox API keys.
 backend/            Express API, Socket.IO, dispatch engine, MongoDB models
   src/
   tests/            End-to-end integration suite
+local-otp-provider/ Local-only, server-authenticated demo OTP API
 frontend/           React PWA (customer, rider, admin)
 map-data/           PMTiles and OSRM build scripts + hosting notes
 docs/               API, environment, deployment, testing
@@ -70,6 +71,9 @@ Open `http://localhost:5173`. Sign in as the admin you bootstrapped, then:
 
 For a two-browser demo, register a customer in one profile and a rider in
 another. The rider needs approval before going online.
+
+For local OTP setup and connecting another local backend, see
+[local-otp-provider/README.md](local-otp-provider/README.md).
 
 ### Production build
 
